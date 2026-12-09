@@ -1,13 +1,16 @@
-import { STRINGS, STRING_NAMES, DRILLS, CHAPTERS, frequencyFor, noteFor, detectPitch, createSession, judge, expireNotes, sanitizeProgress, AttackTracker, mergeDrillProgress, consumeMisses } from './music.mjs';
+import { STRINGS, STRING_NAMES, DRILLS, CHAPTERS, frequencyFor, noteFor, detectPitch, createSession, judge, expireNotes, sanitizeProgress, AttackTracker, mergeDrillProgress, consumeMisses, FINGER_STYLES, tabPresentation, rhythmGuide, tabLayout } from './music.mjs';
 
 const $ = id => document.getElementById(id);
 const STORE = 'cordalivre.progress.v1', SETTINGS = 'cordalivre.settings.v1';
 const emptyProgress = () => ({ version: 1, drills: {}, dates: [], seconds: 0, xp: 0 });
-let progress = emptyProgress(), settings = { latency: 0, sensitivity: 0.008 }, storageOK = true;
+let progress = emptyProgress(), settings = { latency: 0, sensitivity: 0.008, notation: 'fret', subdivisions: 1, motionGuide: true }, storageOK = true;
 try {
   const saved = localStorage.getItem(STORE);
   if (saved) progress = sanitizeProgress(JSON.parse(saved));
   const config = JSON.parse(localStorage.getItem(SETTINGS) || '{}');
+  settings.notation = ['fret','letters','solfege'].includes(config.notation) ? config.notation : 'fret';
+  settings.subdivisions = [1,2,4].includes(Number(config.subdivisions)) ? Number(config.subdivisions) : 1;
+  settings.motionGuide = typeof config.motionGuide === 'boolean' ? config.motionGuide : !matchMedia('(prefers-reduced-motion: reduce)').matches;
   settings.latency = Math.min(400, Math.max(-200, Number(config.latency) || 0));
   settings.sensitivity = [0.004,0.008,0.018].includes(Number(config.sensitivity)) ? Number(config.sensitivity) : 0.008;
 } catch { storageOK = false; }
@@ -57,6 +60,7 @@ document.querySelector('.brand').addEventListener('click', e => { e.preventDefau
 function renderProgress() {
   const complete = DRILLS.filter(d => progress.drills[d.id]?.accuracy >= 80).length;
   $('stat-minutes').textContent = `${Math.floor(progress.seconds / 60)} min`;
+  document.querySelector('.hero-meta')?.replaceChildren(document.createTextNode(`${DRILLS.length} drills originais · do primeiro toque à constância`));
   $('stat-drills').textContent = `${complete} / ${DRILLS.length}`;
   $('stat-xp').textContent = `${fmt(progress.xp)} XP`;
   const next = DRILLS.find(d => !(progress.drills[d.id]?.accuracy >= 80)) || DRILLS[0];
@@ -380,53 +384,82 @@ function tick() {
 
 function drawTab() {
   if (view !== 'practice') return;
-  const canvas = $('tablature'), rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
-  const dpr = window.devicePixelRatio || 1;
-  if (canvas.width !== Math.round(rect.width*dpr) || canvas.height !== Math.round(rect.height*dpr)) { canvas.width = Math.round(rect.width*dpr); canvas.height = Math.round(rect.height*dpr); }
-  const ctx = canvas.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0);
-  const w = rect.width, h = rect.height, top = 48, gap = (h-98)/5, strike = Math.max(84,w*.22);
-  const time = running || paused ? elapsed() : 0;
-  const beatSeconds = session?.beatSeconds || 60/(selected.bpm*Number($('speed').value));
-  // Constant spatial beat width: slower speed literally moves the tablature more slowly.
-  const beatWidth = w < 550 ? 80 : 112, pxPerSecond = beatWidth / beatSeconds;
-  ctx.clearRect(0,0,w,h);
-  const fade = ctx.createLinearGradient(0,0,w,0); fade.addColorStop(0,'#1c3020'); fade.addColorStop(.3,'#17251b'); fade.addColorStop(1,'#111a15');
-  ctx.fillStyle=fade; ctx.fillRect(0,0,w,h);
-  const firstBeat = Math.floor(time/beatSeconds)-3;
-  for(let b=firstBeat;b<(time/beatSeconds)+(w-strike)/beatWidth+3;b++) {
-    const x = strike + (b*beatSeconds-time)*pxPerSecond;
-    if(x<50||x>w) continue;
-    ctx.strokeStyle=b%4===0?'#55704666':'#42543b44';ctx.lineWidth=b%4===0?1.5:1;
-    ctx.beginPath();ctx.moveTo(x,top-18);ctx.lineTo(x,top+5*gap+17);ctx.stroke();
-    if(b>=4) {ctx.fillStyle='#728468';ctx.font='11px Segoe UI';ctx.textAlign='center';ctx.fillText(String((b-4)%4+1),x,h-13);}
+  const canvas=$('tablature'),rect=canvas.getBoundingClientRect();
+  if(!rect.width || !rect.height)return;
+  const dpr=window.devicePixelRatio||1;
+  if(canvas.width!==Math.round(rect.width*dpr)||canvas.height!==Math.round(rect.height*dpr)){canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);}
+  const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+  const w=rect.width,h=rect.height;
+  const time=running||paused?elapsed():0;
+  const preview=session||createSession(selected,Number($('speed').value));
+  const {notes,beatSeconds}=preview;
+  const {headWidth,beatWidth,strike,top,gap}=tabLayout(w,h,notes,settings.notation);
+  const scale=beatWidth/beatSeconds,at=t=>strike+(t-time)*scale,lane=string=>top+string*gap;
+  const bg=ctx.createLinearGradient(0,0,w,0);bg.addColorStop(0,'#1d2c26');bg.addColorStop(.35,'#141e1b');bg.addColorStop(1,'#101714');
+  ctx.clearRect(0,0,w,h);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
+  ctx.save();ctx.beginPath();ctx.rect(48,0,w-48,h);ctx.clip();
+  const first=Math.floor(time/beatSeconds)-2,last=Math.ceil(time/beatSeconds+(w-strike)/beatWidth)+1;
+  for(let beat=Math.max(0,first);beat<=last;beat++){
+    const x=at(beat*beatSeconds),measure=beat%4===0;
+    ctx.strokeStyle=measure?'#c5ceca70':'#9facaa40';ctx.lineWidth=measure?2:1;
+    ctx.beginPath();ctx.moveTo(x,top-20);ctx.lineTo(x,lane(5)+17);ctx.stroke();
+    if(measure&&(x+6>strike+54||x+130<strike-54)){ctx.fillStyle='#aebdb5';ctx.font='12px Segoe UI';ctx.textAlign='left';ctx.fillText(beat<4?'PREPARAÇÃO':`COMPASSO ${Math.floor((beat-4)/4)+1}`,x+6,16);}
+    ctx.fillStyle='#c8d1ca';ctx.font='600 14px Segoe UI';ctx.textAlign='center';ctx.fillText(String(beat%4+1),x,h-29);
+    const syllables=settings.subdivisions===4?['ta','ka','di','mi']:settings.subdivisions===2?['ta','di']:['ta'];
+    for(let sub=0;sub<settings.subdivisions;sub++){
+      const sx=at((beat+sub/settings.subdivisions)*beatSeconds);
+      if(sub){ctx.strokeStyle='#adbbb322';ctx.lineWidth=1;ctx.setLineDash([2,5]);ctx.beginPath();ctx.moveTo(sx,top-16);ctx.lineTo(sx,lane(5)+16);ctx.stroke();ctx.setLineDash([]);}
+      ctx.fillStyle='#aabbb0';ctx.font='13px Segoe UI';ctx.fillText(syllables[sub],sx,h-9);
+    }
   }
-  for(let i=0;i<6;i++) {
-    const y=top+i*gap;
-    ctx.strokeStyle='#59704b';ctx.lineWidth=.65+i*.25;ctx.beginPath();ctx.moveTo(49,y);ctx.lineTo(w,y);ctx.stroke();
-    ctx.fillStyle='#a5b697';ctx.font='600 14px Segoe UI';ctx.textAlign='center';ctx.fillText(STRING_NAMES[i],26,y+5);
+  for(let i=0;i<6;i++){ctx.strokeStyle='#85968d';ctx.globalAlpha=.7;ctx.lineWidth=.8+i*.22;ctx.beginPath();ctx.moveTo(48,lane(i));ctx.lineTo(w,lane(i));ctx.stroke();ctx.globalAlpha=1;}
+  ctx.fillStyle='#edf8f00a';ctx.fillRect(strike-24,top-24,48,5*gap+49);
+  ctx.fillStyle='#e0f4e4';ctx.fillRect(strike-1.5,top-25,3,5*gap+50);
+  // The dotted trajectory and the white guide use the same audio-clock instants as the notes.
+  const motion=settings.motionGuide&&!reducedMotion;
+  if(motion){
+    ctx.strokeStyle='#e1e9e394';ctx.lineWidth=1.5;ctx.setLineDash([1.5,5]);
+    for(let i=0;i<notes.length;i++){
+      const next=notes[i],prev=i?notes[i-1]:{...next,time:next.time-beatSeconds};
+      const x0=at(prev.time),x1=at(next.time),y0=lane(prev.string)-22,y1=lane(next.string)-22;
+      if(x1<48||x0>w)continue;
+      ctx.beginPath();ctx.moveTo(x0,y0);ctx.quadraticCurveTo((x0+x1)/2,Math.min(y0,y1)-20,x1,y1);ctx.stroke();
+    }
+    ctx.setLineDash([]);
   }
-  const glow=ctx.createLinearGradient(strike-18,0,strike+18,0);glow.addColorStop(0,'#c3ed9700');glow.addColorStop(.5,'#c3ed9725');glow.addColorStop(1,'#c3ed9700');
-  ctx.fillStyle=glow;ctx.fillRect(strike-18,top-22,36,5*gap+44);ctx.fillStyle='#c3ed97';ctx.fillRect(strike-1.5,top-24,3,5*gap+48);
-  ctx.font='600 10px Segoe UI';ctx.textAlign='center';ctx.fillText('TOQUE AQUI',strike,20);
-  const notes=session?.notes||createSession(selected,Number($('speed').value)).notes;
-  for(const note of notes) {
-    let x=strike+(note.time-time)*pxPerSecond;
-    if(reducedMotion && running && Math.abs(note.time-time)<beatSeconds*1.5) x=Math.round(x/4)*4;
-    const y=top+note.string*gap;
-    if(x<45||x>w+24)continue;
-    const color=note.result==='perfect'?'#c3ed97':note.result==='early'||note.result==='late'?'#efcb83':note.result==='miss'?'#dd9185':note.time-time<beatSeconds*1.1?'#ddf4c3':'#c3b6e8';
-    ctx.globalAlpha=note.result==='miss'?.5:note.result?.8:1;
-    if(note.result&&note.result!=='miss') {ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,19,0,Math.PI*2);ctx.fill();ctx.fillStyle='#21301c';ctx.font='bold 16px Segoe UI';ctx.textAlign='center';ctx.fillText('✓',x,y+6);}
-    else {ctx.fillStyle='#101a13';ctx.fillRect(x-18,y-15,36,30);ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x-16,y-14,32,28,7);ctx.fill();ctx.fillStyle='#20271f';ctx.font='700 16px Segoe UI';ctx.textAlign='center';ctx.fillText(String(note.fret),x,y+6);}
+  for(const note of notes){
+    const x=at(note.time),y=lane(note.string),appearance=tabPresentation(note,settings.notation);
+    const end=at(note.time+appearance.durationBeats*beatSeconds);
+    if(end<48||x>w+headWidth)continue;
+    ctx.globalAlpha=note.result==='miss'?.4:1;
+    // The tail represents the suggested duration, not an assessment of actual sustain.
+    ctx.fillStyle=appearance.color;
+    if(end>x+headWidth/2){ctx.globalAlpha*=.65;ctx.beginPath();ctx.roundRect(x,y-5,Math.max(1,end-x),10,5);ctx.fill();ctx.globalAlpha=note.result==='miss'?.4:1;ctx.fillRect(end-2,y-8,2,16);}
+    ctx.fillStyle=appearance.color;ctx.beginPath();ctx.roundRect(x-headWidth/2,y-13,headWidth,26,9);ctx.fill();
+    ctx.strokeStyle=note.result==='miss'?'#ffaea6':note.result==='early'||note.result==='late'?'#ffe3a7':note.result==='perfect'?'#ffffff':'#111a15';
+    ctx.lineWidth=note.result?2.5:1;ctx.stroke();
+    ctx.fillStyle='#14211c';ctx.font=`700 ${settings.notation==='fret'?17:15}px Segoe UI`;ctx.textAlign='center';ctx.fillText(appearance.label,x,y+6);
+    if(appearance.finger){ctx.fillStyle=appearance.color;ctx.font='600 11px Segoe UI';ctx.textAlign='left';ctx.fillText(`D${appearance.finger}`,x+headWidth/2+4,y-10);}
+    if(note.result){ctx.fillStyle=note.result==='miss'?'#ffaea6':'#edf8f0';ctx.font='bold 14px Segoe UI';ctx.textAlign='center';ctx.fillText(note.result==='miss'?'×':note.result==='perfect'?'✓':note.result==='early'?'C':'T',x,y+30);}
     ctx.globalAlpha=1;
   }
-  if(flash && time-flash.at<.3 && !reducedMotion) {
-    const alpha=1-(time-flash.at)/.3;
-    ctx.strokeStyle=flash.kind==='miss'?`rgba(241,158,146,${alpha})`:`rgba(195,237,151,${alpha})`;
-    ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(strike-20-(1-alpha)*20,top-30,40+(1-alpha)*40,5*gap+60,12);ctx.stroke();
+  const guide=rhythmGuide(notes,time,beatSeconds);
+  if(guide&&settings.motionGuide){
+    const {from,to,phase}=guide;
+    let y=lane(to.string)-22;
+    if(motion){const y0=lane(from.string)-22,y1=lane(to.string)-22,cy=Math.min(y0,y1)-20;y=(1-phase)**2*y0+2*(1-phase)*phase*cy+phase**2*y1;}
+    ctx.fillStyle='#ffffff';ctx.shadowColor='#e5fff2';ctx.shadowBlur=motion?13:0;ctx.beginPath();ctx.arc(strike,y,7,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+    const nearestNote=notes.reduce((a,b)=>Math.abs(a.time-time)<Math.abs(b.time-time)?a:b);
+    const nearest=Math.abs(nearestNote.time-time);
+    if(nearest<.09){ctx.strokeStyle=`rgba(239,255,244,${1-nearest/.09})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(strike,lane(nearestNote.string),18+(nearest/.09)*10,0,Math.PI*2);ctx.stroke();}
   }
+  ctx.restore();
+  ctx.fillStyle='#16241d';ctx.fillRect(0,0,48,h);
+  for(let i=0;i<6;i++){ctx.fillStyle='#d3dfd6';ctx.font='600 15px Segoe UI';ctx.textAlign='center';ctx.fillText(STRING_NAMES[i],25,lane(i)+5);}
+  ctx.fillStyle='#15241c';ctx.beginPath();ctx.roundRect(strike-47,0,94,18,5);ctx.fill();ctx.fillStyle='#f1f7f1';ctx.font='600 11px Segoe UI';ctx.textAlign='center';ctx.fillText('TOQUE AQUI',strike,13);
+  if(flash&&time-flash.at<.22){ctx.fillStyle=flash.kind==='miss'?'#ffa69918':'#effff316';ctx.fillRect(strike-22,top-22,44,5*gap+44);}
 }
+
 window.addEventListener('resize', () => { if(!running) drawTab(); });
 
 function finishSession() {
@@ -485,20 +518,45 @@ function updateTuner(pitch) {
 }
 $('tuner-mic').onclick=async()=>{if(stream || micRequest){stopMic();$('tuner-feedback').textContent='Uma corda por vez.';}else await startMic();};
 
+function installVisualOptions() {
+  const form=$('settings-dialog').querySelector?.('form');
+  if(!form)return;
+  const group=document.createElement('fieldset');group.id='tab-visual-options';
+  group.style.cssText='border:0;border-top:1px solid #485547;margin:24px 0 0;padding:20px 0 0';
+  group.innerHTML=`<legend style="padding:0 8px;font-weight:600">Visualização da tablatura</legend>
+    <label class="field-label" for="tab-notation">Nas notas, mostrar<select id="tab-notation"><option value="fret">Número da casa</option><option value="letters">Casa + letra · 3 · G</option><option value="solfege">Casa + nome · 3 · Sol</option></select></label>
+    <label class="field-label" for="tab-subdivisions">Dividir cada pulso em<select id="tab-subdivisions"><option value="1">1 · pulsos</option><option value="2">2 · ta di</option><option value="4">4 · ta ka di mi</option></select></label>
+    <label class="check-label"><input id="tab-motion-guide" type="checkbox">Bolinha-guia com trajetória pontilhada</label>
+    <p class="small-copy">As cores indicam os dedos, não as casas. A cauda mostra a duração sugerida; a avaliação atual considera a nota e o momento de começar.</p>`;
+  form.insertBefore(group,form.querySelector('button[value="save"]'));
+  syncVisualOptions();
+  const card=$('tab-wrap').parentElement;
+  const legend=document.createElement('div');legend.id='finger-legend';
+  legend.style.cssText='display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px;padding:12px 16px;border:1px solid #394b40;border-radius:12px;margin-top:12px;background:#18231d';
+  legend.innerHTML='<strong>Cor = dedo</strong>'+FINGER_STYLES.map(item=>`<span style="color:${item.color}">${item.finger} · ${item.label}</span>`).join('')+'<span style="color:#bbcbbf">Cauda = duração sugerida · ⚙ muda a leitura</span>';
+  card.insertAdjacentElement('afterend',legend);
+}
+function syncVisualOptions() {
+  if(!$('tab-notation'))return;
+  $('tab-notation').value=settings.notation;$('tab-subdivisions').value=String(settings.subdivisions);$('tab-motion-guide').checked=settings.motionGuide;
+}
+
 $('latency').value=settings.latency;$('latency-value').textContent=`${settings.latency} ms`;$('sensitivity').value=settings.sensitivity;
 function openSettings(){
   clearTimeout(nextLoop);nextLoop=null;
   if(running)pauseSession();
   else if(starting || micRequest){cancelSessionStart();stopMic();}
+  $('settings-dialog').returnValue='cancel';
   $('settings-dialog').showModal();
 }
 $('settings-open').onclick=openSettings;$('about-settings').onclick=openSettings;
 $('latency').oninput=()=>{$('latency-value').textContent=`${$('latency').value} ms`;};
 $('settings-dialog').addEventListener('close',()=>{
   if($('settings-dialog').returnValue==='save'){
-    settings={latency:Number($('latency').value),sensitivity:Number($('sensitivity').value)};
+    settings={...settings,latency:Number($('latency').value),sensitivity:Number($('sensitivity').value),notation:$('tab-notation')?.value||settings.notation,subdivisions:Number($('tab-subdivisions')?.value)||settings.subdivisions,motionGuide:$('tab-motion-guide')?.checked??settings.motionGuide};
     try{localStorage.setItem(SETTINGS,JSON.stringify(settings));}catch{toast('Configurações aplicadas nesta sessão. O navegador bloqueou o salvamento.');}
-  } else {$('latency').value=settings.latency;$('latency-value').textContent=`${settings.latency} ms`;$('sensitivity').value=settings.sensitivity;}
+  } else {$('latency').value=settings.latency;$('latency-value').textContent=`${settings.latency} ms`;$('sensitivity').value=settings.sensitivity;syncVisualOptions();}
+  drawTab();
 });
 $('export-progress').onclick=()=>{
   const blob=new Blob([JSON.stringify(progress,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -519,9 +577,9 @@ $('import-progress').onchange=async event=>{
     persist();renderProgress();toast('Progresso importado. Seus melhores resultados foram preservados.');
   }catch(error){toast(`Não foi possível importar: ${error.message}`);}finally{event.target.value='';}
 };
-$('reset-progress').onclick=()=>$('reset-dialog').showModal();
+$('reset-progress').onclick=()=>{$('reset-dialog').returnValue='cancel';$('reset-dialog').showModal();};
 $('reset-dialog').addEventListener('close',()=>{if($('reset-dialog').returnValue==='confirm'){progress=emptyProgress();persist();renderProgress();toast('Progresso apagado deste navegador.');}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)pauseSession();else {cancelSessionStart();clearTimeout(nextLoop);nextLoop=null;stopMic();}}});
 window.addEventListener('pagehide',()=>{stopSession();stopMic();});
-renderProgress();renderTunerStrings();
+renderProgress();renderTunerStrings();installVisualOptions();
 if(!storageOK)setTimeout(()=>toast('Não foi possível ler o armazenamento local. Exporte o progresso para guardar seus resultados.'),500);

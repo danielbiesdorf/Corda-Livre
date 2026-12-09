@@ -78,6 +78,61 @@ export const CHAPTERS = [
   { title: 'Crie consistência', description: 'Junte tudo e faça do treino um hábito.', icon: '04' }
 ];
 
+export const FINGER_STYLES = [
+  { finger: 0, label: 'Solta', color: '#c1c8cc' },
+  { finger: 1, label: 'Indicador', color: '#77dbb3' },
+  { finger: 2, label: 'Médio', color: '#f6ce74' },
+  { finger: 3, label: 'Anelar', color: '#9abcf5' },
+  { finger: 4, label: 'Mínimo', color: '#ee91cf' }
+];
+
+export function tabPresentation(note, mode = 'fret') {
+  const style = FINGER_STYLES.find(item => item.finger === note.finger);
+  const names = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+  const index = (note.midi % 12 + 12) % 12;
+  const name = mode === 'letters' ? names[index] : mode === 'solfege' ? NOTE_NAMES[index] : '';
+  return { label: `${note.fret}${name ? ' · '+name : ''}`, color: style?.color || '#c1c8cc', finger: style?.finger ?? null, fingerLabel: style?.label || 'Não indicado', durationBeats: note.durationBeats ?? 1 };
+}
+
+export function rhythmGuide(notes, time, beatSeconds) {
+  if (!notes.length || !Number.isFinite(time) || !(beatSeconds > 0)) return null;
+  const index = notes.findIndex(note => note.time >= time);
+  if (index < 0) return { from: notes.at(-1), to: notes.at(-1), phase: 1 };
+  const to = notes[index], from = index ? notes[index-1] : { ...to, time: to.time - beatSeconds };
+  const phase = Math.max(0, Math.min(1, (time-from.time)/(to.time-from.time)));
+  return { from, to, phase };
+}
+
+export function tabLayout(width, height, notes, mode = 'fret') {
+  const headWidth = mode === 'fret' ? 36 : 82;
+  let minStep = 1;
+  for(let i=1;i<notes.length;i++)minStep=Math.min(minStep,notes[i].beat-notes[i-1].beat);
+  const beatWidth = Math.max(width<550?84:112, (headWidth+24)/Math.max(.125,minStep));
+  return { headWidth, beatWidth, strike: Math.max(74,width*.22), top: 58, gap: Math.max(24,(height-122)/5) };
+}
+
+// Authored left-hand fingerings; a fret number never determines its color at render time.
+const fingerings = {
+  'primeiras-casas': repeat([1,2,3,4,4,3,2,1]),
+  'troca-cordas': repeat([0,0,0,0,2,1,1,1]),
+  'escala-do': [3,0,2,3,0,2,0,1,0,2,0,3,2,0,3],
+  'colcheias': repeat([0,0,3,3,1,1,0,0],3),
+  'pausas': repeat([0,3,1,3],3),
+  'arpejo-em': repeat([0,2,3,0,0,0,0,0]),
+  'circuito': repeat([0,2,0,1,0,3,1,0,3,1,2,0])
+};
+const positions = drill('posicoes','Mude de posição','Os mesmos dedos nas casas 1–4 e 3–6.',1,60,
+  repeat([[0,1],[0,2],[0,3],[0,4],[0,3],[0,4],[0,5],[0,6]]),
+  'Primeiro use os dedos 1, 2, 3 e 4 nas casas 1 a 4. Depois mova a mão inteira: dedos 1, 2, 3 e 4 nas casas 3 a 6. A cor acompanha o dedo; rosa continua sendo o mínimo.');
+DRILLS.splice(DRILLS.findIndex(item=>item.id==='primeiras-casas')+1,0,positions);
+fingerings.posicoes=repeat([1,2,3,4,1,2,3,4]);
+for(const exercise of DRILLS)exercise.notes.forEach((note,index)=>{
+  note.finger=fingerings[exercise.id]?.[index] ?? (note.fret===0?0:null);
+  note.durationBeats=Math.min(1,exercise.notes[index+1] ? exercise.notes[index+1].beat-note.beat : exercise.beats-note.beat);
+});
+DRILLS.find(item=>item.id==='primeiro-pulso').tip='Toque a corda mais fina, solta, em cada clique. Conte 1, 2, 3, 4. Para separar os ataques, encoste de leve a palma da mão direita nas cordas entre os toques.';
+DRILLS.find(item=>item.id==='cordas-graves').tip='Use a palheta ou o polegar com leveza. As três linhas de baixo representam as cordas Ré, Lá e Mi, das mais grossas. Busque um volume parecido nos três toques.';
+
 export function createSession(drill, speed = 1) {
   const beatSeconds = 60 / (drill.bpm * speed);
   return { beatSeconds, notes: drill.notes.map(note => ({ ...note, time: (note.beat + 4) * beatSeconds, result: null })), score: 0, combo: 0, bestCombo: 0, hits: 0, perfect: 0, errors: [], pendingMisses: [], finished: false };

@@ -30,7 +30,7 @@ test('all drills have valid tabs, ascending timestamps and independent sessions'
   for(const d of DRILLS){
     assert.ok(d.notes.length>=8);
     for(let i=0;i<d.notes.length;i++){
-      const n=d.notes[i];assert.ok(n.string>=0&&n.string<=5);assert.ok(n.fret>=0&&n.fret<=4);
+      const n=d.notes[i];assert.ok(n.string>=0&&n.string<=5);assert.ok(n.fret>=0&&n.fret<=24);assert.ok(Number.isInteger(n.finger)&&n.finger>=0&&n.finger<=4);assert.ok(n.durationBeats>0);
       assert.equal(n.midi,STRINGS[n.string]+n.fret);
       if(i)assert.ok(n.beat>d.notes[i-1].beat);
     }
@@ -50,7 +50,7 @@ test('timing: correct note, octave, cents, early, late, perfect and single scori
   assert.equal(s.score,220);assert.equal(s.combo,3);assert.equal(s.perfect,1);
 });
 test('speed changes timestamps and scales non-overlapping timing windows',()=>{
-  const slow=createSession(DRILLS[6],.5),fast=createSession(DRILLS[6],1.5);
+  const drill=DRILLS.find(d=>d.id==='colcheias');const slow=createSession(drill,.5),fast=createSession(drill,1.5);
   assert.equal(slow.notes[0].time,8);assert.ok(Math.abs(fast.notes[0].time-8/3)<.0001);
   const n=fast.notes[0];assert.equal(judge(fast,n.midi,n.time-.31),null);
   assert.equal(judge(fast,n.midi,n.time).rating,'perfect');

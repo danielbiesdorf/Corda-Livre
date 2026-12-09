@@ -47,3 +47,12 @@ Sem novos IDs ou mudança do formato v1. tuner-mic também pode mostrar Cancelar
 judge agora registra perdas anteriores antes do bônus de um acerto, sem depender do render. As janelas e valores dos pontos continuam os mesmos. A função pura mergeDrillProgress(saved,incoming) combina os recordes e contagens pelo máximo; o andamento acompanha a melhor precisão e, em empate, a velocidade maior. É usada também na importação de backups validados.
 
 Revisão independente pendente. Propostas de UI para seleção/calibração estão em docs/core-round-1.md e não devem ser tratadas como IDs já implementados.
+
+
+## Proposta implementada no protótipo codex/practice-visuals
+
+Detalhes em docs/visual-contract.md: finger e durationBeats nas notas, novos helpers tabPresentation/rhythmGuide/tabLayout, drill posicoes, IDs tab-visual-options/tab-notation/tab-subdivisions/tab-motion-guide/finger-legend e preferências adicionadas à chave settings.v1. Campos antigos e progresso permanecem válidos. Nenhuma alteração de janela/pontos nesta rodada visual.
+
+Revisão de Claude recebida: ce99f34. Correções core: 409adcb. A fila pendingMisses recebe perdas de expireNotes; consumeMisses esvazia os eventos uma vez, seja no julgamento ou no tick. Não consumir em dois observadores independentes sem alterar o contrato.
+
+HTML/CSS do Claude foram combinados em branch de protótipo; novos controles são instalados pelo controlador temporariamente. Uma mudança posterior no modelo exige coordenar a remoção desse instalador. Não duplicar IDs. Sem merge em main ou publicação sem autorização.

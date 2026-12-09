@@ -42,3 +42,16 @@ Branch codex/core, sem merge em main. npm test: 32 testes aprovados, zero falhas
 O teste real do iniciador isolado no Windows confirma a instrução Extrair Tudo antes de tentar carregar server.mjs ausente. O servidor da branch foi iniciado por INICIAR.cmd --no-open --port 3792. No navegador embutido, foram conferidos começar drill, exploração, início/pausa/retomada, configurações, afinador e acionamento da referência Mi4, sem erros/avisos no console. Não há medição acústica, teste físico de entrada nem teste real de navegação file://.
 
 Revisão cruzada ainda pendente; resultado não é certificação de precisão com instrumento real.
+
+
+## Integração isolada e protótipo visual — 2026-12-09
+
+Base core 409adcb, interface Claude ce99f34; combinação em codex/practice-visuals, sem merge em main. npm test no Windows/Node 26.13.1: 43 aprovados, zero falhas. Inclui build, sinais sintetizados, DOM/áudio simulados, HTTP/CSP e cmd real. Seis testes novos em visual-timing verificam dedos nas casas 4/6 e no arpejo, formatos, duração de colcheias/pausas, fase do guia em trocas de corda, espaçamento e backup antigo.
+
+INICIAR.cmd --no-open --port 3793 iniciou o servidor real. No navegador embutido: trilha de 11 drills, Mude de posição, exploração, início/pausa a 50%, cores na segunda posição (casa 4 dedo 2 amarelo e casa 6 dedo 4 rosa), configurações e formatos de leitura. Preferências letra/quatro subdivisões sobreviveram à recarga; fechar sem salvar restaurou a opção anterior; nomes desenharam Fá/Sol♯/Lá/Lá♯. Inspeções a 1366×768, aproximadamente 1366×658 de área útil e 375×812: sem overflow horizontal; pista visível no notebook, mais rolagem vertical no estreito. Console sem avisos/erros nos fluxos observados. Ajuste de viewport restaurado após a inspeção.
+
+Sobreposição da bolinha com o título do alvo corrigida; rótulos de compasso passam a omitir desenho quando colidiriam com TOQUE AQUI. Avaliação completa e lacunas em docs/heuristic-evaluation.md. Hardware, sustentação, latência acústica, NVDA e abertura file:// real continuam não validados. O teste ZIP reproduz iniciador sem arquivos, não um instrumento nem a experiência completa de release. Sem alegar detecção física do dedo. Calibração automática e conteúdo externo são planos, não implementações prontas.
+
+Correção adicional de cancelamento: openSettings e reset-progress limpam returnValue antes de reabrir os diálogos. Esc não pode reaproveitar um save/confirm anterior. Os dois cenários falharam antes e passaram após a correção em tests/dialog-cancel.test.mjs (simulação dos eventos e persistência; não apaga dados de usuário para testar).
+
+Verificação adicional no navegador real: após salvar letras, reabrir, escolher nomes e pressionar Esc, a reabertura manteve letras. Afinador e Começar a praticar também foram revalidados; sem erros/avisos observados. A proteção do diálogo de apagar progresso foi validada em simulação, sem apagar armazenamento real.

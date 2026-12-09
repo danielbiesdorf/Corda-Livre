@@ -4,6 +4,8 @@ Drills gratuitos e abertos de violão e guitarra para PC, com tablatura animada,
 
 O projeto é independente do Yousician. Não inclui executáveis, músicas, cursos ou outros arquivos proprietários dele.
 
+Este checkout é o **protótipo codex/practice-visuals**, com a interface do Claude e as melhorias do motor combinadas para revisão. Não é uma nova release nem um merge em main. Veja a [avaliação heurística](docs/heuristic-evaluation.md), o [contrato visual](docs/visual-contract.md) e o [plano de expansão](docs/content-and-calibration-plan.md).
+
 ## Começar no Windows
 
 Requisitos: **Node.js 20 ou superior** e navegador de desktop atualizado. Não há dependências de npm para instalar.
@@ -35,8 +37,9 @@ Execute `npm run build` e abra **dist/Corda Livre.html** ou **dist/index.html**.
 
 ## Recursos
 
-- Dez drills originais em quatro etapas: cordas soltas, digitação, troca de cordas, escala, colcheias, pausas e arpejo.
-- Tablatura em seis linhas, com a corda fina em cima. Número = casa; zero = corda solta.
+- Onze drills originais em quatro etapas: cordas soltas, digitação, troca de cordas, escala, colcheias, pausas e arpejo.
+- Tablatura em seis linhas, com a corda fina em cima. Número = casa; zero = corda solta. Cores indicam dedos; caudas mostram duração sugerida.
+- Guia pontilhado com bolinha, grade de pulsos/subdivisões e leitura casa / casa + letra / casa + nome nas configurações.
 - Detector monofônico YIN e estimativa de ataque. Feedback: perfeito, cedo, tarde, passou e nota/afinação a conferir.
 - Pontos, combo, XP e melhores resultados por drill.
 - Velocidade de 50% a 150%, metrônomo, pausa, reinício e repetição.

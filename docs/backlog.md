@@ -1,25 +1,26 @@
-# Backlog priorizado
+# Backlog priorizado — após protótipo visual
 
-## P0: confiança no básico
+## P0: confiança no treino
 
-1. Validar violão/guitarra reais, microfone ambiente e interface. Registrar equipamento, navegador, acertos e falsos ataques em notas repetidas/trocas de corda e velocidades distintas.
-2. Calibração guiada de latência e escolha da entrada, com permissões claras, recuperação de desconexão e configuração preservada.
-3. Testar extração, iniciador, prática, afinador e configurações em mais de um navegador de PC. Incluir arquivo local quando o ambiente permitir.
-4. Revisão cruzada inicial: Claude revisa motor/migração; Codex revisa interface e conclusões da pesquisa. Não foi executada por duas IAs nesta etapa.
+1. Validar violão/guitarra reais: microfone ambiente e interface, notas repetidas, trocas, ruído e velocidades. Registrar falsos ataques e misses. Nenhum resultado sintético certifica hardware.
+2. Seleção da entrada e pré-checagem de volume/ruído; depois calibração acústica com confiança e fallback. Plano em docs/content-and-calibration-plan.md.
+3. Claude revisar codex/core 409adcb e o novo diff visual contra 6ba398a; Codex revalidar após correções. Usuário testar a leitura antes de autorizar merge em main. Primeira revisão do core pelo Claude já recebida e os dois achados foram corrigidos; novo protótipo ainda não revisado por ele.
 
-## P1: evolução pedagógica e experiência
+## P1: visual e aprendizado
 
-5. Mais drills com objetivos claros, subdivisões, pausas e avanço por andamento, sem depender de repertório comercial.
-6. Melhorar leitura da tablatura, feedback e estados de permissão, silêncio, ruído e desconexão.
-7. Histórico completo de sessões e evolução por velocidade, com migração dos backups.
-8. Modo estático e auditoria de teclado, contraste e leitor de tela.
-9. Separar src/app.mjs em captura, relógio e adaptadores, com contratos e testes.
+4. Avaliar com usuário: ponto de ataque, confusão dedo/casa, leitura de duração, descanso e antecipação entre cordas. Bases em docs/heuristic-evaluation.md. Implementado no protótipo: cores por dedo, caudas, bolinha/pontilhado, pulsos/subdivisões, três formatos de leitura e drill de posição.
+5. Claude consolidar controles visuais no HTML/CSS a partir do contrato; microtutorial, cancelamento de permissão na prática e acesso por teclado à importação de progresso. Rever live regions com NVDA.
+6. Pista estática alternativa e modo compacto para telas estreitas; loop de trecho e indicação de reinício ao mudar velocidade.
+7. Sustentação e pausas: definir o que se mede antes de pontuar; hoje só ataque e altura são avaliados. Mais drills originais por objetivo e andamento.
+8. Biblioteca pessoal de vídeos por links/player oficial, preservando privacidade da prática e disponibilidade offline.
+9. Matriz de navegadores de PC e pacote extraído no Windows; arquivo local real onde permitido. Regressões de boot/ZIP já automatizadas.
 
 ## P2: expansão sustentável
 
-10. Pesquisar projetos similares; registrar licenças, manutenção e adequação antes de adotar dependências.
-11. Editor/importador de drills em formato validado e documentado.
-12. Release portátil reproduzível e instruções públicas de contribuição.
-13. Outros instrumentos após estabilizar notas isoladas de violão/guitarra.
+10. Importar arquivos de tablatura autorizados com tempo/duração explícitos; revisão de biblioteca/licença antes de adotar. Links Cifra Club/Ultimate Guitar não equivalem a licença para copiar catálogo.
+11. Teoria/percepção com exercícios originais e validação pedagógica.
+12. Histórico por andamento, migração de backups se necessária; explicar novos drills no denominador.
+13. Separar controlador em captura/relógio/desenho, corrigir semântica dos cards e reduzir estilos inseridos via JS com Claude.
+14. Release portátil reproduzível e publicação somente após autorização. Outros instrumentos depois de estabilizar notas isoladas.
 
-Escolher um conjunto pequeno por rodada. Esta lista não autoriza implementação automática de todos os itens.
+Esta lista não autoriza execução automática de todos os itens. Não há remoto nem publicação nesta rodada.
