@@ -1,0 +1,162 @@
+{
+  "name": "Meta Steel Guitar",
+  "license": "CC0-1.0",
+  "repository": "https://github.com/facebookincubator/Meta-open-sound",
+  "commit": "514c926efecdb3c7812bf00eedf8e5c8d61dd681",
+  "sourceDirectory": "systems/instruments/meta-steel-guitar/ogg",
+  "modifications": "None; selected original medium velocity Ogg recordings.",
+  "samples": [
+    {
+      "string": 0,
+      "fret": 0,
+      "midi": 64,
+      "file": "INSGuitarSteel_StringHighE_Vel02_E4_01.ogg",
+      "bytes": 60165,
+      "sha256": "24fcdefc6b57e131677cc2af9e5055d07a093470e687c9ba03569b4471d0428a"
+    },
+    {
+      "string": 1,
+      "fret": 0,
+      "midi": 59,
+      "file": "INSGuitarSteel_StringB_Vel02_B3_01.ogg",
+      "bytes": 73073,
+      "sha256": "3ab0cd1d96a456d6f62f5845c646e4516991c6882b4706e1a2fcdf919f27e8f0"
+    },
+    {
+      "string": 2,
+      "fret": 0,
+      "midi": 55,
+      "file": "INSGuitarSteel_StringG_Vel02_G3_01.ogg",
+      "bytes": 124996,
+      "sha256": "5a32cb4e292aaa759c90fdaf922f5512558ff1f89bfd3574477f0f72795a24f8"
+    },
+    {
+      "string": 5,
+      "fret": 0,
+      "midi": 40,
+      "file": "INSGuitarSteel_StringLowE_Vel02_E2_01.ogg",
+      "bytes": 139615,
+      "sha256": "07643f0430551e6cbba6c9884c0ca8a1ea2f7f23e3daa12fa141d9476d84fd6d"
+    },
+    {
+      "string": 4,
+      "fret": 0,
+      "midi": 45,
+      "file": "INSGuitarSteel_StringA_Vel02_A2_01.ogg",
+      "bytes": 141183,
+      "sha256": "b60289b81de9f65d5c9c4653d9e76286413bcb0fd8283f62a25a05b574b24d23"
+    },
+    {
+      "string": 3,
+      "fret": 0,
+      "midi": 50,
+      "file": "INSGuitarSteel_StringD_Vel02_D3_01.ogg",
+      "bytes": 114382,
+      "sha256": "e7a377f4dca632ea11c0faca9b52b1463f7e9ff1325bd3643198774e08d1935b"
+    },
+    {
+      "string": 0,
+      "fret": 1,
+      "midi": 65,
+      "file": "INSGuitarSteel_StringHighE_Vel02_F4_01.ogg",
+      "bytes": 64161,
+      "sha256": "79fc96bcdea8c49147bc561c2109b030fcbdf40ffe698e098525eaa3c586516d"
+    },
+    {
+      "string": 0,
+      "fret": 2,
+      "midi": 66,
+      "file": "INSGuitarSteel_StringHighE_Vel02_Fs4_01.ogg",
+      "bytes": 46520,
+      "sha256": "47cfd12ccdaeafa4b3a85f3ada6e48a8d70dc2c3f9ff3e63e13e26849f5119ec"
+    },
+    {
+      "string": 0,
+      "fret": 3,
+      "midi": 67,
+      "file": "INSGuitarSteel_StringHighE_Vel02_G4_01.ogg",
+      "bytes": 65922,
+      "sha256": "b7119ffb46550e15e0fb3c358f4a8159addfd38810e6e17a4705c5e85ad56811"
+    },
+    {
+      "string": 0,
+      "fret": 4,
+      "midi": 68,
+      "file": "INSGuitarSteel_StringHighE_Vel02_Gs4_01.ogg",
+      "bytes": 83668,
+      "sha256": "21700ab25d89311bd409d023513db1791775b7fb59ddaeab792c86f73c58945c"
+    },
+    {
+      "string": 0,
+      "fret": 5,
+      "midi": 69,
+      "file": "INSGuitarSteel_StringHighE_Vel02_A4_01.ogg",
+      "bytes": 64368,
+      "sha256": "c1f5d4aa839f0382636c5c94f3bebc2a0424d83a6c50a6007d2798a5b238d773"
+    },
+    {
+      "string": 0,
+      "fret": 6,
+      "midi": 70,
+      "file": "INSGuitarSteel_StringHighE_Vel02_As4_01.ogg",
+      "bytes": 46487,
+      "sha256": "cda62a154cad7001560e762f7faccbeb1a8ae7ca477ae0ad842ab9d34880db2e"
+    },
+    {
+      "string": 2,
+      "fret": 2,
+      "midi": 57,
+      "file": "INSGuitarSteel_StringG_Vel02_A3_01.ogg",
+      "bytes": 82345,
+      "sha256": "8d3032d6f2fe865ea30cdb2e154cc070c792547a8338ab144b7837d8924908a1"
+    },
+    {
+      "string": 1,
+      "fret": 1,
+      "midi": 60,
+      "file": "INSGuitarSteel_StringB_Vel02_C4_01.ogg",
+      "bytes": 84309,
+      "sha256": "7412c3882dd78b16d01e3a643f52dd6f4caae8bdf2b8b49b22303ab78db662fb"
+    },
+    {
+      "string": 4,
+      "fret": 3,
+      "midi": 48,
+      "file": "INSGuitarSteel_StringA_Vel02_C3_01.ogg",
+      "bytes": 112325,
+      "sha256": "ac74e2a3ebfedf276a45881f8b16d6deaa35fe50d9db8fa5e9b496423dfb7b68"
+    },
+    {
+      "string": 3,
+      "fret": 2,
+      "midi": 52,
+      "file": "INSGuitarSteel_StringD_Vel02_E3_01.ogg",
+      "bytes": 86781,
+      "sha256": "178f93e98874890e57261630a693e15a7d47102d8b8f12f7f484a4d535d71342"
+    },
+    {
+      "string": 3,
+      "fret": 3,
+      "midi": 53,
+      "file": "INSGuitarSteel_StringD_Vel02_F3_01.ogg",
+      "bytes": 64183,
+      "sha256": "52436f0c7d8f3b073d4d7833c63353eff1a52d9269f2d0394a64902602ee3198"
+    },
+    {
+      "string": 1,
+      "fret": 3,
+      "midi": 62,
+      "file": "INSGuitarSteel_StringB_Vel02_D4_01.ogg",
+      "bytes": 81182,
+      "sha256": "60dc643394427f0166241e2fcba86e376310a80d8b5cb302dca03b64293549c7"
+    },
+    {
+      "string": 4,
+      "fret": 2,
+      "midi": 47,
+      "file": "INSGuitarSteel_StringA_Vel02_B2_01.ogg",
+      "bytes": 103154,
+      "sha256": "092541f3135e2d32423135e41cd0d7ed7e2f41d3c307d583deae5659a5b3f999"
+    }
+  ]
+}

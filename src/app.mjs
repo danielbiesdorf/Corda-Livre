@@ -2,6 +2,8 @@ import { STRINGS, STRING_NAMES, DRILLS, CHAPTERS, frequencyFor, noteFor, detectP
 
 const $ = id => document.getElementById(id);
 const STORE = 'cordalivre.progress.v1', SETTINGS = 'cordalivre.settings.v1';
+const STEEL_SAMPLES = []; // Build embeds the verified local sample bank here.
+let steelBank = null;
 const emptyProgress = () => ({ version: 1, drills: {}, dates: [], seconds: 0, xp: 0 });
 let progress = emptyProgress(), settings = { latency: 0, sensitivity: 0.008, notation: 'fret', subdivisions: 1, motionGuide: true }, storageOK = true;
 try {
@@ -14,10 +16,10 @@ try {
   settings.latency = Math.min(400, Math.max(-200, Number(config.latency) || 0));
   settings.sensitivity = [0.004,0.008,0.018].includes(Number(config.sensitivity)) ? Number(config.sensitivity) : 0.008;
 } catch { storageOK = false; }
-let view = 'learn', selected = DRILLS[0], session = null, exploring = false;
+let view = 'learn', selected = DRILLS[0], session = null, exploring = false, previewing = false;
 let context = null, stream = null, analyser = null, source = null, audioTimer = null, micGeneration = 0;
 let startTime = 0, pausedAt = 0, running = false, paused = false, raf = null, metronomeTimer = null;
-let lastScheduledBeat = -1, scheduledSounds = [], tracker = new AttackTracker(), micPitch = null;
+let nextPreviewNote = 0, lastScheduledBeat = -1, scheduledSounds = [], tracker = new AttackTracker(), micPitch = null;
 let selectedString = null, referenceUntil = 0, flash = null, nextLoop = null, silentFrames = 0;
 let micRequest = null, startGeneration = 0, starting = false;
 let toastTimer, lastTargetKey = '', lastFeedbackKey = '';
@@ -90,14 +92,17 @@ function renderProgress() {
 }
 
 function openDrill(drill) {
-  stopSession(); stopMic(); selected = drill; exploring = false; session = null;
+  stopSession(); stopMic(); selected = drill; exploring = false; previewing = false; session = null;
+  $('note-preview').checked = false;
+  syncPracticeInstructions();
+  lastTargetKey = ''; $('accessible-target').textContent = '';
   $('drill-title').textContent = drill.title; $('drill-subtitle').textContent = drill.subtitle;
   $('drill-chapter').textContent = CHAPTERS[drill.chapter].title.toUpperCase(); $('drill-tip').textContent = drill.tip;
   $('speed').value = '1'; $('loop').checked = false;
   $('practice-mode-label').textContent = 'Prática com microfone';
   $('keyboard-hint').hidden = true; $('demo-button').textContent = 'Explorar pelo teclado';
   $('play-button').textContent = '▶ Iniciar com microfone'; $('play-button').disabled = false;
-  $('tab-idle').hidden = false; $('game-score').textContent = '0'; $('game-combo').innerHTML = '0<span>×</span>';
+  $('tab-idle').hidden = false; $('game-score').textContent = previewing ? '—' : '0'; $('game-combo').innerHTML = previewing ? '—' : '0<span>×</span>';
   $('pause-button').disabled = true; $('restart-button').disabled = true; $('speed').disabled = false;
   $('session-position').textContent = `0 / ${drill.notes.length} notas`;
   $('bpm-value').textContent = drill.bpm; setFeedback('Vamos começar?');
@@ -108,9 +113,9 @@ $('speed').onchange = () => {
   $('bpm-value').textContent = Math.round(selected.bpm * Number($('speed').value));
   if (paused) {
     session = null; paused = false; pausedAt = 0;
-    $('tab-idle').hidden = false; $('game-score').textContent = '0'; $('game-combo').innerHTML = '0<span>×</span>';
+    $('tab-idle').hidden = false; $('game-score').textContent = previewing ? '—' : '0'; $('game-combo').innerHTML = previewing ? '—' : '0<span>×</span>';
     $('session-position').textContent = `0 / ${selected.notes.length} notas`;
-    $('play-button').textContent = exploring ? '▶ Iniciar exploração' : '▶ Iniciar com microfone';
+    $('play-button').textContent = previewing ? '▶ Ouvir prévia' : exploring ? '▶ Iniciar exploração' : '▶ Iniciar com microfone';
     setFeedback('Velocidade ajustada', 'Inicie para recomeçar no novo andamento.');
   }
   drawTab();
@@ -119,7 +124,7 @@ $('speed').onchange = () => {
 async function getContext() {
   if (!context || context.state === 'closed') {
     const audio = new AudioContext({ latencyHint: 'interactive' });
-    context = audio; referenceUntil = 0;
+    context = audio; referenceUntil = 0; steelBank = null;
     audio.addEventListener('statechange', () => {
       if (context !== audio || audio.state === 'running' || !(running || starting || stream || micRequest)) return;
       if (running) pauseSession();
@@ -218,6 +223,47 @@ function analyzeMic(samples) {
     }
   }
 }
+async function prepareSteelGuitar(audio, notes) {
+  if (!steelBank || steelBank.audio !== audio) steelBank = { audio, buffers: new Map(), pending: new Map() };
+  const bank = steelBank;
+  const keys = [...new Set(notes.map(note => note.string + ':' + note.fret))];
+  await Promise.all(keys.map(key => {
+    if (bank.buffers.has(key)) return;
+    if (!bank.pending.has(key)) {
+      const loading = (async () => {
+        const sample = STEEL_SAMPLES.find(item => item.string + ':' + item.fret === key);
+        if (!sample) throw new Error('Amostra de violão ausente. Gere o aplicativo pelo INICIAR.cmd.');
+        const bytes = Uint8Array.from(atob(sample.data), character => character.charCodeAt(0));
+        const buffer = await audio.decodeAudioData(bytes.buffer);
+        bank.buffers.set(key, buffer);
+      })().finally(() => bank.pending.delete(key));
+      bank.pending.set(key, loading);
+    }
+    return bank.pending.get(key);
+  }));
+}
+function steelNote(note, when, duration) {
+  const buffer = steelBank?.audio === context && steelBank.buffers.get(note.string + ':' + note.fret);
+  if (!buffer) throw new Error('O som do violão ainda não está pronto. Tente iniciar a prévia novamente.');
+  let sound, gain;
+  try {
+    sound = context.createBufferSource(); gain = context.createGain();
+    sound.buffer = buffer; // Exact recorded string and fret; no pitch-shifting.
+    const end = when + duration;
+    gain.gain.setValueAtTime(0, when);
+    gain.gain.linearRampToValueAtTime(1, when + 0.002);
+    gain.gain.setValueAtTime(1, Math.max(when + 0.002, end - 0.06));
+    gain.gain.linearRampToValueAtTime(0, end);
+    sound.connect(gain); gain.connect(context.destination);
+    sound.onended = () => { sound.disconnect(); gain.disconnect(); scheduledSounds = scheduledSounds.filter(node => node !== sound); };
+    sound.start(when); sound.stop(end); scheduledSounds.push(sound);
+  } catch (error) {
+    try { sound?.stop(); } catch {}
+    sound?.disconnect(); gain?.disconnect();
+    throw error;
+  }
+}
+
 function tone(frequency, when = context.currentTime, duration = 0.3, volume = 0.12, type = 'triangle') {
   if (!context || context.state !== 'running') return null;
   const oscillator = context.createOscillator(), gain = context.createGain();
@@ -242,6 +288,25 @@ function scheduleMetronome() {
     lastScheduledBeat = next++;
   }
 }
+function scheduleAudio() {
+  if (!running || !session || !context) return;
+  try {
+    scheduleMetronome();
+    if (!previewing) return;
+    const now = context.currentTime;
+    while (nextPreviewNote < session.notes.length) {
+      const note = session.notes[nextPreviewNote], when = startTime + note.time;
+      if (when >= now + 0.11) break;
+      // A stalled callback must not play old attacks in a burst.
+      if (when >= now) steelNote(note, when, note.durationBeats * session.beatSeconds);
+      nextPreviewNote++;
+    }
+  } catch (error) {
+    pauseSession();
+    setFeedback('Áudio interrompido', 'Confira a saída e clique para continuar.');
+    toast('Não foi possível tocar o áudio: ' + error.message);
+  }
+}
 function cancelSessionStart() {
   startGeneration++; starting = false;
   if (!running) $('play-button').disabled = false;
@@ -249,33 +314,42 @@ function cancelSessionStart() {
 
 async function startSession() {
   if (running || starting || view !== 'practice' || document.hidden || document.querySelector('dialog[open]')) return;
-  const generation = ++startGeneration, requestedDrill = selected, requestedMode = exploring;
-  const current = () => generation === startGeneration && view === 'practice' && selected === requestedDrill && exploring === requestedMode && !document.hidden;
+  const generation = ++startGeneration, requestedDrill = selected, requestedMode = exploring, requestedPreview = previewing;
+  const current = () => generation === startGeneration && view === 'practice' && selected === requestedDrill && exploring === requestedMode && previewing === requestedPreview && !document.hidden;
   starting = true;
   clearTimeout(nextLoop); nextLoop = null;
   $('play-button').disabled = true;
   try {
     await getContext();
     if (!current()) return;
-    if (!requestedMode && !(await startMic())) return;
+    if (requestedPreview) {
+      $('play-button').textContent = 'Preparando violão…';
+      await prepareSteelGuitar(context, selected.notes);
+      if (!current()) return;
+    }
+    if (!requestedMode && !requestedPreview && !(await startMic())) return;
     if (!current()) return;
     if (paused && session) {
       startTime = context.currentTime - pausedAt;
       lastScheduledBeat = Math.floor(pausedAt / session.beatSeconds);
-      setFeedback('Siga o pulso', 'Vamos continuar de onde você parou.');
+      nextPreviewNote = session.notes.findIndex(note => note.time >= pausedAt);
+      if (nextPreviewNote < 0) nextPreviewNote = session.notes.length;
+      setFeedback(previewing ? 'Ouça o pulso' : 'Siga o pulso', 'Vamos continuar de onde você parou.');
     } else {
       session = createSession(selected, Number($('speed').value)); startTime = context.currentTime + 0.16;
-      pausedAt = 0; lastScheduledBeat = -1; flash = null;
-      $('game-score').textContent = '0'; $('game-combo').innerHTML = '0<span>×</span>';
+      pausedAt = 0; lastScheduledBeat = -1; nextPreviewNote = 0; flash = null;
+      $('game-score').textContent = previewing ? '—' : '0'; $('game-combo').innerHTML = previewing ? '—' : '0<span>×</span>';
     }
     tracker = new AttackTracker(); running = true; paused = false;
+    if (previewing) { updateScore(); $('detected-note').textContent = 'Notas de referência · sem avaliação'; }
     $('tab-idle').hidden = true; $('pause-button').disabled = false; $('pause-button').textContent = 'Pausar';
     $('restart-button').disabled = false; $('speed').disabled = true; $('demo-button').disabled = true;
     $('play-button').textContent = 'Em andamento';
-    clearInterval(metronomeTimer); metronomeTimer = setInterval(scheduleMetronome, 25); scheduleMetronome();
+    clearInterval(metronomeTimer); metronomeTimer = setInterval(scheduleAudio, 25); scheduleAudio();
+    if (!running) return;
     cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
   } catch (error) {
-    if (current()) { stopMic(); toast(`Áudio indisponível: ${error.message}`); }
+    if (current()) { stopMic(); if (requestedPreview) $('play-button').textContent = '▶ Tentar prévia novamente'; toast(`Áudio indisponível: ${error.message}`); }
   } finally {
     if (generation === startGeneration) { starting = false; if (!running) $('play-button').disabled = false; }
   }
@@ -290,6 +364,7 @@ function pauseSession() {
   $('speed').disabled = false;
   // Stop capture while paused. Resume explicitly reacquires it.
   stopMic();
+  if (previewing) $('detected-note').textContent = 'Prévia em pausa · sem avaliação';
 }
 function stopSession() {
   cancelSessionStart();
@@ -305,14 +380,50 @@ function restartSession() {
 $('play-button').onclick = startSession;
 $('pause-button').onclick = pauseSession;
 $('restart-button').onclick = restartSession;
-$('demo-button').onclick = () => {
-  stopSession(); stopMic(); session = null; pausedAt = 0; exploring = !exploring;
-  $('practice-mode-label').textContent = exploring ? 'Exploração · sem XP' : 'Prática com microfone';
+function syncPracticeInstructions() {
+  $('tablature').setAttribute('aria-label', previewing ? 'Tablatura animada: ouça as notas de violão quando chegarem à linha clara. Prévia sem microfone ou avaliação.' : 'Tablatura animada: seis linhas da corda fina para a grossa. Toque a casa indicada quando a nota alcançar a linha de toque.');
+  $('instruction-title').textContent = previewing ? 'Ouça e acompanhe a tablatura' : 'Toque no momento certo';
+  const idle = $('tab-idle');
+  const title = idle.querySelector?.('strong'), help = idle.querySelector?.('small');
+  const permission = idle.querySelector?.('.mic-note');
+  if (title) title.textContent = previewing ? 'Ouça o exercício.' : 'Encontre seu ritmo.';
+  if (help) help.textContent = previewing ? 'Clique em Ouvir prévia. Depois de quatro pulsos, as notas soam ao chegar à linha clara.' : 'Use o botão Iniciar acima. Depois de quatro pulsos de preparação, as notas chegam até a linha de toque.';
+  if (permission) permission.hidden = previewing || exploring;
+}
+function installPreviewControl() {
+  const toolbar = document.querySelector('.practice-toolbar');
+  if (!toolbar) return;
+  const label = document.createElement('label'); label.className = 'check-label';
+  label.title = 'Ouça o exercício sem microfone, pontos ou XP. Alternar recomeça o drill.';
+  const toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.id = 'note-preview';
+  toggle.onchange = () => changePracticeMode(toggle.checked ? 'preview' : 'microphone');
+  label.append(toggle, document.createTextNode('Ouvir notas (prévia)')); toolbar.append(label);
+  const about = document.querySelector('#view-about .content-card');
+  if (about) {
+    const credit = document.createElement('p'); credit.className = 'small-copy';
+    credit.append(document.createTextNode('Som de violão de aço: '));
+    const link = document.createElement('a'); link.href = 'https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/systems/instruments/meta-steel-guitar'; link.textContent = 'Meta Open Sound · CC0 1.0';
+    credit.append(link); about.append(credit);
+  }
+}
+function changePracticeMode(mode) {
+  stopSession(); stopMic(); session = null; pausedAt = 0; exploring = mode === 'explore'; previewing = mode === 'preview';
+  $('note-preview').checked = previewing;
+  syncPracticeInstructions();
+  lastTargetKey = ''; $('accessible-target').textContent = '';
+  $('practice-mode-label').textContent = previewing ? 'Prévia sonora · sem XP' : exploring ? 'Exploração · sem XP' : 'Prática com microfone';
   $('keyboard-hint').hidden = !exploring; $('demo-button').textContent = exploring ? 'Voltar ao microfone' : 'Explorar pelo teclado';
-  $('play-button').textContent = exploring ? '▶ Iniciar exploração' : '▶ Iniciar com microfone'; $('play-button').disabled = false;
-  $('tab-idle').hidden = false; setFeedback(exploring ? 'Experimente pelo teclado' : 'Vamos começar?');
+  $('play-button').textContent = previewing ? '▶ Ouvir prévia' : exploring ? '▶ Iniciar exploração' : '▶ Iniciar com microfone'; $('play-button').disabled = false;
+  $('tab-idle').hidden = false;
+  $('pause-button').disabled = true; $('restart-button').disabled = true;
+  $('game-score').textContent = previewing ? '—' : '0';
+  $('game-combo').textContent = previewing ? '—' : '0 ×';
+  $('session-position').textContent = '0 / ' + selected.notes.length + ' notas';
+  $('detected-note').textContent = previewing ? 'Notas de referência · sem avaliação' : 'Aguardando uma nota';
+  setFeedback(previewing ? 'Ouça antes de tocar' : exploring ? 'Experimente pelo teclado' : 'Vamos começar?', previewing ? 'Sem microfone ou pontuação. Clique em Ouvir prévia.' : '');
   drawTab();
-};
+}
+$('demo-button').onclick = () => changePracticeMode(exploring ? 'microphone' : 'explore');
 function nextUnplayed(time = elapsed()) {
   if (!session) return null;
   return session.notes.find(note => !note.result && note.time >= time - 0.3) || null;
@@ -351,6 +462,11 @@ function submitNote(midi, time, cents) {
   flash = { at: elapsed(), kind: result.rating };
 }
 function updateScore() {
+  if (previewing) {
+    $('game-score').textContent = '—'; $('game-combo').textContent = '—';
+    $('session-position').textContent = session.notes.filter(note => note.time <= elapsed()).length + ' / ' + session.notes.length + ' notas ouvidas';
+    return;
+  }
   $('game-score').textContent = fmt(session.score);
   $('game-combo').innerHTML = `${session.combo}<span>×</span>`;
   $('session-position').textContent = `${session.notes.filter(n => n.result).length} / ${session.notes.length} notas`;
@@ -360,17 +476,21 @@ function tick() {
   const time = elapsed();
   // Allow detector and configured input latency to report an onset before expiring it.
   const detectorGrace = exploring ? 0 : 0.08 + Math.max(0, settings.latency / 1000);
-  expireNotes(session, time - detectorGrace);
+  if (!previewing) expireNotes(session, time - detectorGrace);
+  else updateScore();
   const missed = consumeMisses(session);
   if (missed.length) { setFeedback('Passou', 'Siga para a próxima nota.', 'miss'); flash = { at: time, kind: 'miss' }; updateScore(); }
   if (time < 4 * session.beatSeconds) {
     const count = Math.max(1, 4 - Math.floor(Math.max(0,time) / session.beatSeconds));
     setFeedback(String(count), 'Prepare-se · conte os pulsos');
+  } else if (previewing) {
+    const note = nextUnplayed(time);
+    setFeedback('Ouça o pulso', note ? noteFor(frequencyFor(note.midi)).name + ' · corda ' + (note.string + 1) + ', casa ' + note.fret : 'Últimas notas do exercício.');
   } else if (flash && time - flash.at > 1.0) {
     const next = nextUnplayed(time);
     if (next) setFeedback('Siga o pulso', `${noteFor(frequencyFor(next.midi)).name} · corda ${next.string+1}, casa ${next.fret}`);
     flash = null;
-  } else if (!flash && time < 4 * session.beatSeconds + 0.06) setFeedback('Vamos lá!', 'Toque na linha iluminada');
+  } else if (!flash && time < 4 * session.beatSeconds + 0.06) setFeedback(previewing ? 'Ouça o pulso' : 'Vamos lá!', previewing ? 'Acompanhe as notas na linha iluminada.' : 'Toque na linha iluminada');
   const next = nextUnplayed(time);
   const key = next ? `${next.string}-${next.fret}-${next.beat}` : '';
   if (key !== lastTargetKey) {
@@ -456,33 +576,34 @@ function drawTab() {
   ctx.restore();
   ctx.fillStyle='#16241d';ctx.fillRect(0,0,48,h);
   for(let i=0;i<6;i++){ctx.fillStyle='#d3dfd6';ctx.font='600 15px Segoe UI';ctx.textAlign='center';ctx.fillText(STRING_NAMES[i],25,lane(i)+5);}
-  ctx.fillStyle='#15241c';ctx.beginPath();ctx.roundRect(strike-47,0,94,18,5);ctx.fill();ctx.fillStyle='#f1f7f1';ctx.font='600 11px Segoe UI';ctx.textAlign='center';ctx.fillText('TOQUE AQUI',strike,13);
+  ctx.fillStyle='#15241c';ctx.beginPath();ctx.roundRect(strike-47,0,94,18,5);ctx.fill();ctx.fillStyle='#f1f7f1';ctx.font='600 11px Segoe UI';ctx.textAlign='center';ctx.fillText(previewing?'OUÇA AQUI':'TOQUE AQUI',strike,13);
   if(flash&&time-flash.at<.22){ctx.fillStyle=flash.kind==='miss'?'#ffa69918':'#effff316';ctx.fillRect(strike-22,top-22,44,5*gap+44);}
 }
 
 window.addEventListener('resize', () => { if(!running) drawTab(); });
 
 function finishSession() {
-  const completed = session, wasExploring = exploring, speed = Number($('speed').value);
+  const completed = session, wasExploring = exploring, wasPreview = previewing, speed = Number($('speed').value);
   completed.finished = true;
   const seconds = Math.max(0, elapsed() - 4*completed.beatSeconds);
   stopSession(); stopMic();
   const accuracy = Math.round(completed.hits / completed.notes.length * 100);
-  const xp = wasExploring ? 0 : Math.round(completed.score / 10);
-  if(!wasExploring) {
+  const xp = wasExploring || wasPreview ? 0 : Math.round(completed.score / 10);
+  if(!wasExploring && !wasPreview) {
     const saved=progress.drills[selected.id];
     progress.drills[selected.id]=mergeDrillProgress(saved,{score:completed.score,accuracy,plays:(saved?.plays||0)+1,speed});
     progress.seconds+=seconds; progress.xp+=xp;
     if(!progress.dates.includes(localDate()))progress.dates.push(localDate());
     persist();renderProgress();
   }
-  $('play-button').disabled=false;$('play-button').textContent=exploring?'▶ Explorar novamente':'▶ Praticar novamente';
+  $('play-button').disabled=false;$('play-button').textContent=wasPreview?'▶ Ouvir novamente':exploring?'▶ Explorar novamente':'▶ Praticar novamente';
   $('pause-button').disabled=true;
   const title=wasExploring?'Você encontrou o caminho.':accuracy>=80?'O treino está dando som.':'Cada tentativa é um passo.';
   $('result-content').innerHTML=`<div class="result-icon">${accuracy>=80?'✦':'♫'}</div><p class="eyebrow">${wasExploring?'EXPLORAÇÃO CONCLUÍDA':'DRILL CONCLUÍDO'}</p><h2>${title}</h2><p>${selected.title}</p><div class="result-score">${fmt(completed.score)} <small>pontos</small></div><div class="result-stats"><div><strong>${accuracy}%</strong><small>notas acertadas</small></div><div><strong>${completed.perfect}</strong><small>perfeitos</small></div><div><strong>${completed.bestCombo}×</strong><small>melhor combo</small></div><div><strong>${Math.round(speed*100)}%</strong><small>velocidade</small></div></div><div class="result-detail">${wasExploring?'Modo de exploração: nenhum XP ou progresso foi salvo.':`+${xp} XP · ${accuracy>=80?'Drill marcado como concluído.':'Tente reduzir a velocidade e repetir.'}`}</div>`;
+  if (wasPreview) $('result-content').innerHTML = '<div class="result-icon">♫</div><p class="eyebrow">PRÉVIA CONCLUÍDA</p><h2>Agora você conhece o som.</h2><p>' + selected.title + '</p><p class="result-detail">' + completed.notes.length + ' notas · ' + Math.round(speed * 100) + '% da velocidade. Nenhum microfone, ponto ou XP foi usado. Desligue Ouvir notas (prévia) para praticar.</p>';
   $('result-next').disabled=DRILLS.indexOf(selected)===DRILLS.length-1;
   if($('loop').checked) {
-    toast(wasExploring?'Exploração repetindo em 2 segundos.':'Resultado salvo. Repetindo em 2 segundos.');
+    toast(wasPreview?'Prévia repetindo em 2 segundos.':wasExploring?'Exploração repetindo em 2 segundos.':'Resultado salvo. Repetindo em 2 segundos.');
     nextLoop=setTimeout(()=>{session=null;startSession();},2000);
   } else $('result-dialog').showModal();
 }
@@ -581,5 +702,5 @@ $('reset-progress').onclick=()=>{$('reset-dialog').returnValue='cancel';$('reset
 $('reset-dialog').addEventListener('close',()=>{if($('reset-dialog').returnValue==='confirm'){progress=emptyProgress();persist();renderProgress();toast('Progresso apagado deste navegador.');}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)pauseSession();else {cancelSessionStart();clearTimeout(nextLoop);nextLoop=null;stopMic();}}});
 window.addEventListener('pagehide',()=>{stopSession();stopMic();});
-renderProgress();renderTunerStrings();installVisualOptions();
+renderProgress();renderTunerStrings();installVisualOptions();installPreviewControl();
 if(!storageOK)setTimeout(()=>toast('Não foi possível ler o armazenamento local. Exporte o progresso para guardar seus resultados.'),500);

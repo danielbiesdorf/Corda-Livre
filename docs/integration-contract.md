@@ -56,3 +56,8 @@ Detalhes em docs/visual-contract.md: finger e durationBeats nas notas, novos hel
 Revisão de Claude recebida: ce99f34. Correções core: 409adcb. A fila pendingMisses recebe perdas de expireNotes; consumeMisses esvazia os eventos uma vez, seja no julgamento ou no tick. Não consumir em dois observadores independentes sem alterar o contrato.
 
 HTML/CSS do Claude foram combinados em branch de protótipo; novos controles são instalados pelo controlador temporariamente. Uma mudança posterior no modelo exige coordenar a remoção desse instalador. Não duplicar IDs. Sem merge em main ou publicação sem autorização.
+
+
+## Prévia sonora com cordas de aço
+
+Contrato em docs/preview-contract.md: novo checkbox note-preview instalado pelo controlador, modo de escuta exclusivo sem microfone/XP e agendador compartilhado com metrônomo. O build incorpora assets/steel-guitar/manifest.json e gravações verificadas por SHA-256. Preservar o marcador STEEL_SAMPLES de src/app.mjs e incluir assets/ no projeto completo. Claude não deve duplicar o checkbox ao mover controles para HTML/CSS. A revisão desta nova rodada ainda está pendente.

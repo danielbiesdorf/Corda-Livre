@@ -36,15 +36,18 @@ export function fakeStream() {
 }
 
 export function fakeContext(options={}) {
-  const listeners={};
+  const listeners={},oscillators=[],bufferSources=[];
   return {
+    oscillators,bufferSources,
+    async decodeAudioData(bytes){if(options.decodeAudioData)return options.decodeAudioData(bytes);return {duration:20,encodedLength:bytes.byteLength};},
+    createBufferSource(){if(options.bufferError)throw options.bufferError;const source={stops:[],connect(){},start(time){this.startedAt=time;},stop(time){this.stops.push(time);},disconnect(){this.disconnected=true;}};bufferSources.push(source);return source;},
     state:options.state||'running',currentTime:0,sampleRate:48000,
     addEventListener:(name,fn)=>listeners[name]=fn,
     changeState(state){this.state=state;listeners.statechange?.();},
     async resume(){await options.resume?.();this.changeState('running');},
     createMediaStreamSource(){return {disconnects:0,connect(){if(options.connectError)throw options.connectError;},disconnect(){this.disconnects++;}};},
     createAnalyser(){return {fftSize:4096,getFloatTimeDomainData(buffer){buffer.fill(0);}};},
-    createOscillator(){return {frequency:{value:0},connect(){},start(){},stop(){},disconnect(){}};},
+    createOscillator(){if(options.oscillatorError)throw options.oscillatorError;const oscillator={frequency:{value:0},stops:[],connect(){},start(time){this.startedAt=time;},stop(time){this.stops.push(time);},disconnect(){this.disconnected=true;}};oscillators.push(oscillator);return oscillator;},
     createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}};}
   };
 }
@@ -52,15 +55,17 @@ export function fakeContext(options={}) {
 export function startApp(protocol='file:',options={}) {
   const elements=new Map([...page.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element(m[1])]));
   const navigation=['learn','tuner','progress','about'].map(name=>{const element=new Element();element.dataset.view=name;return element;});
+  const toolbar=new Element(),created=[];
   const errors=[],events={},intervals=new Map(),timeouts=new Map(),frames=new Map();
   let nextId=0;
   const context=options.context||fakeContext(),requests=[];
   const document={documentElement:{dataset:{}},hidden:false,
-    getElementById:id=>elements.get(id),createElement:()=>new Element(),createTextNode:text=>text,
-    querySelector:selector=>selector==='.brand'?new Element():selector==='dialog[open]'?[...elements.values()].find(el=>el.open)||null:null,
+    getElementById:id=>elements.get(id)||created.find(el=>el.id===id),createElement:()=>{const el=new Element();created.push(el);return el;},createTextNode:text=>text,
+    querySelector:selector=>selector==='.practice-toolbar'?toolbar:selector==='.brand'?new Element():selector==='dialog[open]'?[...elements.values()].find(el=>el.open)||null:null,
     querySelectorAll:selector=>selector==='[data-view]'||selector==='.nav-button'?navigation:selector==='.view'?[...elements.values()].filter(el=>el.id.startsWith('view-')):[],
     addEventListener:(name,fn)=>events[name]=fn};
   const sandbox={document,location:{protocol},window:{addEventListener(){},scrollTo(){}},matchMedia:()=>({matches:false}),
+    atob:value=>Buffer.from(value,'base64').toString('binary'),
     localStorage:{getItem:()=>null,setItem(){}},
     navigator:{mediaDevices:{getUserMedia(constraints){requests.push(constraints);return options.getUserMedia ? options.getUserMedia(constraints) : Promise.resolve(fakeStream());}}},
     AudioContext:function(){return context;},
@@ -69,6 +74,7 @@ export function startApp(protocol='file:',options={}) {
     requestAnimationFrame(fn){const id=++nextId;frames.set(id,fn);return id;},cancelAnimationFrame:id=>frames.delete(id),
     console:{error:(...args)=>errors.push(args)}};
   runInNewContext(inline,sandbox);
+  for(const element of created)if(element.id)elements.set(element.id,element);
   const navigate=name=>navigation.find(el=>el.dataset.view===name).click();
   return {document,elements,navigation,errors,sandbox,context,requests,intervals,timeouts,frames,navigate,
     hidden(value){document.hidden=value;events.visibilitychange?.();},

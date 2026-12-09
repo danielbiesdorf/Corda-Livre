@@ -43,11 +43,18 @@ Execute `npm run build` e abra **dist/Corda Livre.html** ou **dist/index.html**.
 - Detector monofônico YIN e estimativa de ataque. Feedback: perfeito, cedo, tarde, passou e nota/afinação a conferir.
 - Pontos, combo, XP e melhores resultados por drill.
 - Velocidade de 50% a 150%, metrônomo, pausa, reinício e repetição.
+- Toggle **Ouvir notas (prévia)**: ouça gravações de violão de aço no ritmo da tablatura, sem microfone ou pontuação.
 - Afinador automático ou por corda, com referências sintetizadas.
 - Exploração por Espaço/botão sem salvar XP ou progresso.
 - Progresso local e backup JSON. Importar o mesmo backup não duplica o XP.
 
 Alterar a velocidade durante uma pausa reinicia o drill no novo andamento. Todos os drills ficam acessíveis; a trilha não impõe bloqueios.
+
+## Ouvir antes de praticar
+
+Abra um drill, marque **Ouvir notas (prévia)** e clique em **Ouvir prévia**. Há quatro pulsos de preparação. Velocidade, pausa, reinício e repetição também funcionam nesse modo; desmarque o metrônomo se quiser ouvir só as notas. Desligue a prévia para praticar com microfone. Alternar o toggle reinicia a sessão; abrir outro drill volta à prática. A escuta não registra XP, precisão ou conclusão.
+
+São gravações de cordas de aço, incorporadas ao aplicativo e tocadas localmente. Não há download durante o treino. O build precisa da pasta assets/steel-guitar, que faz parte das fontes. A primeira preparação de um drill decodifica suas notas antes de iniciar o relógio.
 
 ## Desenvolver
 
@@ -63,6 +70,7 @@ npm start
 src/             fontes de interface, áudio, detector e drills
 scripts/         build e servidor local
 tests/           testes com node:test
+assets/          gravações CC0, licença e manifesto verificado
 docs/            arquitetura, contrato, backlog e validação
 dist/            HTMLs completos gerados e ignorados pelo Git
 INICIAR.cmd      iniciador portátil do Windows
@@ -80,4 +88,4 @@ O áudio é analisado em memória no navegador. Não há gravação ou envio de 
 
 Testes com ondas sintetizadas e DOM simulado não certificam precisão em um instrumento, microfone, interface ou driver real. Consulte o registro de validação.
 
-Licença **MIT**, preservada em [LICENSE](LICENSE). Código, drills e SVG originais. Nenhuma biblioteca de terceiros incorporada até esta versão. Futuras dependências devem registrar origem, versão e licença. A preparação do repositório não cria remoto nem publica o projeto.
+Licença **MIT**, preservada em [LICENSE](LICENSE). Código, drills e SVG próprios. A prévia usa gravações CC0 do Meta Open Sound, documentadas em [créditos de terceiros](THIRD_PARTY_NOTICES.md). Nenhuma biblioteca de terceiros incorporada até esta versão. Futuras dependências devem registrar origem, versão e licença. A preparação do repositório não cria remoto nem publica o projeto.

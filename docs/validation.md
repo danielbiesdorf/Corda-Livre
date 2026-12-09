@@ -55,3 +55,10 @@ Sobreposição da bolinha com o título do alvo corrigida; rótulos de compasso 
 Correção adicional de cancelamento: openSettings e reset-progress limpam returnValue antes de reabrir os diálogos. Esc não pode reaproveitar um save/confirm anterior. Os dois cenários falharam antes e passaram após a correção em tests/dialog-cancel.test.mjs (simulação dos eventos e persistência; não apaga dados de usuário para testar).
 
 Verificação adicional no navegador real: após salvar letras, reabrir, escolher nomes e pressionar Esc, a reabertura manteve letras. Afinador e Começar a praticar também foram revalidados; sem erros/avisos observados. A proteção do diálogo de apagar progresso foi validada em simulação, sem apagar armazenamento real.
+
+
+## Prévia sonora e timbre de cordas de aço — 2026-12-09
+
+Na pasta Documents/Softwares/Corda-Livre, branch codex/practice-visuals. Build e 59 testes aprovados: 16 adicionais cobrem mapeamento de cada corda/casa em todos os drills a 50/100/150%, duração e agendamento, metrônomo separado, pausa/retomada, timer atrasado, ausência de julgamento/XP, permissão antiga, troca de modo, ocultação, repetição, andamento, preparação cancelada, erro de saída/codec e integridade das amostras embutidas. Contexto e captura desses testes são simulados; Oggs têm origem e hashes verificados.
+
+Navegador Chromium em localhost:3794 servido por INICIAR.cmd --no-open: toggle, preparação, contagem, início e pausa em Mude de posição; preparação e pausa também em graves, escala de Dó, arpejo e circuito, cobrindo a decodificação das 19 notas gravadas. Retorno à prática e créditos em Sobre observados; sem erros/avisos no console. O resultado sem precisão/XP foi observado na prévia inicial e permanece coberto em regressão após trocar o timbre. Não há medição acústica ou declaração de precisão do detector em instrumento real. Escuta subjetiva final do timbre cabe ao usuário; o som é de gravações do instrumento, não oscilador triangular.

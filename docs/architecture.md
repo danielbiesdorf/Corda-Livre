@@ -47,3 +47,8 @@ Referências consultadas para o ciclo de vida: [estado de BaseAudioContext](http
 ## Protótipo de leitura
 
 src/music.mjs guarda digitações e durações autorais, além de helpers puros de rótulo, espaçamento e fase da bolinha. src/app.mjs desenha caudas, grade, arco e guia sobre o mesmo elapsed() do julgamento. A grade visual não altera notas nem janelas. Falhas/perfeito não trocam o preenchimento dos dedos. Configurações novas usam settings.v1 com defaults compatíveis. O instalador temporário dos controles deve ser coordenado com Claude antes de migrar para HTML/CSS. Veja docs/visual-contract.md.
+
+
+## Prévia sonora de violão de aço
+
+Build lê manifesto e verifica hashes dos Ogg antes de embutir base64 no marcador STEEL_SAMPLES do controlador. Os dois HTMLs permanecem autossuficientes. prepareSteelGuitar decodifica apenas notas do drill, com cache por contexto e pedidos compartilhados por corda/casa; o relógio inicia após a preparação. steelNote agenda AudioBufferSourceNode na altura gravada e aplica fade para limitar duração. O mesmo timer de 25 ms agenda metrônomo e prévia 110 ms à frente. Navegação/pausa invalidam inícios e cancelam as fontes. O modo de escuta não captura entrada, não passa por judge/expireNotes e não escreve progresso. Licença e origem em THIRD_PARTY_NOTICES.md.

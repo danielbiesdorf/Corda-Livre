@@ -17,3 +17,8 @@
 - Caudas representam duração sugerida. Não há julgamento da sustentação/abafamento real.
 - Preferências visuais novas e o drill de mudança de posição aguardam revisão independente do Claude e teste do usuário.
 - Vídeos incorporados, importadores Cifra Club/Ultimate Guitar e teoria/percepção não foram implementados; plano em docs/content-and-calibration-plan.md.
+
+
+- Prévia usa 19 gravações reais CC0, restritas às combinações de corda/casa dos drills atuais. Novo conteúdo exige acrescentar a amostra no manifesto; o build/testes verificam cobertura. Não há download automático ou fallback de timbre.
+- O navegador precisa decodificar Ogg/Vorbis. Falhas de preparação oferecem nova tentativa; a reprodução foi conferida em Chromium, sem matriz completa de navegadores.
+- Escuta e prática com microfone são modos exclusivos. A prévia não é acompanhamento pontuado nem validação da execução do aluno.

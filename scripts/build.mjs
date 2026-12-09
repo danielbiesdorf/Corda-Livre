@@ -1,4 +1,5 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { Script } from 'node:vm';
 
 // These two owned modules use only named exports and one static relative import.
@@ -9,13 +10,25 @@ const [template, css, music, app, icon] = await Promise.all([
 ]);
 if (!app.startsWith("import {") || !app.includes("from './music.mjs';")) throw new Error('Importação de entrada desconhecida. Atualize o empacotador.');
 const musicCode = music.replace(/^export (?=(?:const|function|class)\b)/gm, '');
-const appCode = app.replace(/^import[^\n]+from '\.\/music\.mjs';\r?\n/, '');
+const manifest = JSON.parse(await read('../assets/steel-guitar/manifest.json'));
+const samples = await Promise.all(manifest.samples.map(async sample => {
+  if (!/^[A-Za-z0-9_]+\.ogg$/.test(sample.file)) throw new Error('Nome de amostra inválido.');
+  const bytes = await readFile(new URL('../assets/steel-guitar/' + sample.file, import.meta.url));
+  if (createHash('sha256').update(bytes).digest('hex') !== sample.sha256) throw new Error('Amostra alterada: ' + sample.file);
+  return { string: sample.string, fret: sample.fret, midi: sample.midi, data: bytes.toString('base64') };
+}));
+const marker = 'const STEEL_SAMPLES = []; // Build embeds the verified local sample bank here.';
+if (!app.includes(marker)) throw new Error('Marcador do banco de violão ausente.');
+const embeddedApp = app.replace(marker, () => 'const STEEL_SAMPLES = ' + JSON.stringify(samples) + ';');
+const sampleLicense = await read('../assets/steel-guitar/LICENSE-CC0.txt');
+const appCode = embeddedApp.replace(/^import[^\n]+from '\.\/music\.mjs';\r?\n/, '');
 if (/^\s*(?:import|export)\s/m.test(musicCode + appCode)) throw new Error('O HTML não pode depender de módulos externos.');
 const bundle = `(() => {\n'use strict';\ntry {\n${musicCode}\n${appCode}\ndocument.documentElement.dataset.appReady = 'true';\ndocument.getElementById('boot-status').hidden = true;\ndocument.getElementById('file-mode').hidden = location.protocol !== 'file:';\n} catch (error) {\nconst notice = document.getElementById('boot-status');\nnotice.hidden = false;\nnotice.textContent = 'O aplicativo não conseguiu iniciar: ' + error.message + '. Abra INICIAR.cmd na pasta extraída do projeto.';\nconsole.error('Corda Livre: falha na inicialização', error);\n}\n})();`;
 new Script(bundle, { filename: 'corda-livre-inline.js' });
 const html = template
   .replace('<link rel="icon" href="./icon.svg" type="image/svg+xml">', `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(icon.trim())}" type="image/svg+xml">`)
   .replace('<link rel="stylesheet" href="./style.css">', `<style>\n${css}\n</style>`)
+  .replace('</body>', () => '<!-- Meta Steel Guitar, Meta Open Sound, CC0 1.0.\n' + sampleLicense.replaceAll('--', '—') + '\n-->\n</body>')
   .replace('<script type="module" src="./app.mjs"></script>', `<script id="corda-app">\n${bundle.replace(/<\/script/gi, '<\\/script')}\n</script>`);
 if (html === template || /<script[^>]+\bsrc\s*=|<link[^>]+href="\.\//i.test(html)) throw new Error('O HTML ainda depende de arquivos externos.');
 await mkdir(new URL('../dist/', import.meta.url), { recursive: true });
