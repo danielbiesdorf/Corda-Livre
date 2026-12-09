@@ -6,10 +6,10 @@ import { join, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 test('Windows launcher explains an unextracted ZIP before invoking a missing Node module',{skip:process.platform!=='win32'},async()=>{
-  const folder=await mkdtemp(join(tmpdir(),'corda-livre-zip-test-'));
+  const folder=await mkdtemp(join(tmpdir(),'corda livre zip test-'));
   try {
     await copyFile(new URL('../INICIAR.cmd',import.meta.url),join(folder,'INICIAR.cmd'));
-    const result=spawnSync(process.env.ComSpec||'cmd.exe',['/d','/c','INICIAR.cmd'],{cwd:folder,encoding:'utf8',input:'\r\n',timeout:5000,windowsHide:true});
+    const result=spawnSync(process.env.ComSpec||'cmd.exe',['/d','/c',join(folder,'INICIAR.cmd')],{cwd:folder,encoding:'utf8',input:'\r\n',timeout:5000,windowsHide:true,env:{...process.env,NoDefaultCurrentDirectoryInExePath:'1'}});
     assert.ifError(result.error);assert.equal(result.status,1);
     assert.match(result.stdout,/Extrair Tudo/);assert.doesNotMatch(result.stdout+result.stderr,/MODULE_NOT_FOUND|Cannot find module/);
   } finally {

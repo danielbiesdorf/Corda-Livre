@@ -80,7 +80,7 @@ export const CHAPTERS = [
 
 export function createSession(drill, speed = 1) {
   const beatSeconds = 60 / (drill.bpm * speed);
-  return { beatSeconds, notes: drill.notes.map(note => ({ ...note, time: (note.beat + 4) * beatSeconds, result: null })), score: 0, combo: 0, bestCombo: 0, hits: 0, perfect: 0, errors: [], finished: false };
+  return { beatSeconds, notes: drill.notes.map(note => ({ ...note, time: (note.beat + 4) * beatSeconds, result: null })), score: 0, combo: 0, bestCombo: 0, hits: 0, perfect: 0, errors: [], pendingMisses: [], finished: false };
 }
 export function timingWindow(session) { return Math.min(0.3, session.beatSeconds * 0.44); }
 export function judge(session, midi, time, cents = 0) {
@@ -108,8 +108,13 @@ export function expireNotes(session, time) {
   const expired = [];
   for (const note of session.notes) if (!note.result && time > note.time + timingWindow(session)) {
     note.result = 'miss'; session.combo = 0; expired.push(note);
+    session.pendingMisses.push(note);
   }
   return expired;
+}
+
+export function consumeMisses(session) {
+  return session.pendingMisses.splice(0);
 }
 
 export class AttackTracker {

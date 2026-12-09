@@ -43,7 +43,9 @@ export function fakeContext(options={}) {
     changeState(state){this.state=state;listeners.statechange?.();},
     async resume(){await options.resume?.();this.changeState('running');},
     createMediaStreamSource(){return {disconnects:0,connect(){if(options.connectError)throw options.connectError;},disconnect(){this.disconnects++;}};},
-    createAnalyser(){return {fftSize:4096,getFloatTimeDomainData(buffer){buffer.fill(0);}};}
+    createAnalyser(){return {fftSize:4096,getFloatTimeDomainData(buffer){buffer.fill(0);}};},
+    createOscillator(){return {frequency:{value:0},connect(){},start(){},stop(){},disconnect(){}};},
+    createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}};}
   };
 }
 

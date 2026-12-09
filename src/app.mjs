@@ -1,4 +1,4 @@
-import { STRINGS, STRING_NAMES, DRILLS, CHAPTERS, frequencyFor, noteFor, detectPitch, createSession, judge, expireNotes, sanitizeProgress, AttackTracker, mergeDrillProgress } from './music.mjs';
+import { STRINGS, STRING_NAMES, DRILLS, CHAPTERS, frequencyFor, noteFor, detectPitch, createSession, judge, expireNotes, sanitizeProgress, AttackTracker, mergeDrillProgress, consumeMisses } from './music.mjs';
 
 const $ = id => document.getElementById(id);
 const STORE = 'cordalivre.progress.v1', SETTINGS = 'cordalivre.settings.v1';
@@ -325,20 +325,25 @@ document.addEventListener('keydown', event => {
   if (event.code !== 'Space' || event.repeat || view !== 'practice' || document.querySelector('dialog[open]') || /INPUT|SELECT|BUTTON/.test(event.target.tagName)) return;
   if (exploring && running) { event.preventDefault(); virtualPick(); }
 });
+function missedMessage(notes) {
+  return notes.length ? `${notes.length} ${notes.length === 1 ? 'nota passou' : 'notas passaram'} · combo reiniciado` : '';
+}
 function submitNote(midi, time, cents) {
   const result = judge(session, midi, time, cents);
+  const missed = consumeMisses(session), missing = missedMessage(missed);
   updateScore();
+  if (missed.length) { setFeedback('Passou', missing, 'miss'); flash = { at: elapsed(), kind: 'miss' }; }
   if (!result) {
     if (time < 4 * session.beatSeconds) return;
     const nearest = session.notes.filter(n => !n.result).sort((a,b)=>Math.abs(a.time-time)-Math.abs(b.time-time))[0];
     if (nearest && Math.abs(nearest.time-time) < 0.32 && (nearest.midi !== midi || Math.abs(cents)>45)) {
-      setFeedback(nearest.midi !== midi ? 'Confira a nota' : 'Confira a afinação', `Alvo: ${noteFor(frequencyFor(nearest.midi)).name} · corda ${nearest.string+1}, casa ${nearest.fret}`, 'miss');
+      setFeedback(nearest.midi !== midi ? 'Confira a nota' : 'Confira a afinação', `Ouvi ${noteFor(frequencyFor(midi)).name}${noteFor(frequencyFor(midi)).octave} · alvo ${noteFor(frequencyFor(nearest.midi)).name}${noteFor(frequencyFor(nearest.midi)).octave}, corda ${nearest.string+1}, casa ${nearest.fret}${missing ? ' · '+missing : ''}`, 'miss');
       flash = { at: elapsed(), kind: 'miss' };
     }
     return;
   }
   const labels = { perfect: 'Perfeito!', early: 'Cedo', late: 'Tarde' };
-  setFeedback(labels[result.rating], `${result.delta >= 0 ? '+' : ''}${Math.round(result.delta * 1000)} ms · +${result.points} pontos`, result.rating);
+  setFeedback(labels[result.rating], `${result.delta >= 0 ? '+' : ''}${Math.round(result.delta * 1000)} ms · +${result.points} pontos${missing ? ' · '+missing : ''}`, result.rating);
   flash = { at: elapsed(), kind: result.rating };
 }
 function updateScore() {
@@ -351,7 +356,8 @@ function tick() {
   const time = elapsed();
   // Allow detector and configured input latency to report an onset before expiring it.
   const detectorGrace = exploring ? 0 : 0.08 + Math.max(0, settings.latency / 1000);
-  const missed = expireNotes(session, time - detectorGrace);
+  expireNotes(session, time - detectorGrace);
+  const missed = consumeMisses(session);
   if (missed.length) { setFeedback('Passou', 'Siga para a próxima nota.', 'miss'); flash = { at: time, kind: 'miss' }; updateScore(); }
   if (time < 4 * session.beatSeconds) {
     const count = Math.max(1, 4 - Math.floor(Math.max(0,time) / session.beatSeconds));
