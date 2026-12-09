@@ -2,7 +2,7 @@
 
 - Detector monofônico, aproximadamente 65–1100 Hz. Não avalia acordes, bends, slides, timbre, postura ou digitação física.
 - Ataques são estimados por amplitude e mudança de nota. Ruído, distorção, sobreposição de cordas e sustentações podem gerar falhas.
-- Compensação de atraso manual; sem calibração guiada ou seleção explícita da entrada nesta versão. Bluetooth pode variar demais para avaliar ritmo com precisão.
+- Compensação de atraso manual; com seleção explícita e teste de nível; calibração acústica está em implementação nesta rodada. Bluetooth pode variar demais para avaliar ritmo com precisão.
 - Onze drills curtos neste protótipo, todos acessíveis. A biblioteca de músicas foi adicionada nesta branch; há importador opcional MusicXML/MXL, sem editor de drills ou importação de links de tablatura.
 - Conclusão exige 80% de acertos em qualquer velocidade; não certifica domínio do andamento original. Melhor placar e melhor percentual podem vir de sessões distintas.
 - Progresso depende do navegador e endereço/porta. Limpar armazenamento pode apagá-lo; exportação é o backup disponível.
@@ -30,4 +30,4 @@
 
 - Importação MusicXML/MXL requer PowerShell 7 só durante a conversão. Aceita uma parte/pauta, repetições simples e compasso/andamento constantes. Mudanças de compasso/tempo, saltos e repetições aninhadas são recusados; acordes/ornamentos são simplificados com relatório. Não lê Guitar Pro, MIDI, ASCII ou links de sites. Revisão musical, de digitação e da licença de cada fonte continua necessária.
 
-- Peças rápidas: AttackTracker mantém intervalo mínimo de 160 ms entre ataques. Na Für Elise completa a 100%, 67 intervalos têm 156,25 ms; o detector pode perder essas notas. Use 50%/65% para praticar as passagens rápidas nesta versão. A prévia reproduz os eventos sem passar pelo detector. Reduzir esse limite exige validação contra falsos ataques e instrumento real, não apenas alterar uma constante.
+- Peças rápidas: AttackTracker usa estimativas de onset com limite de 70 ms e recebe o buffer no controlador. Isso melhora testes sintetizados, sem certificar precisão em instrumento real. Für Elise mantém prática inicial em 65%; misturas por oitava e cordas ainda soando continuam ambíguas.

@@ -44,10 +44,12 @@ export function detectPitch(samples, sampleRate, noiseFloor = 0.008) {
       if (diff[tau] > 0.2) return null;
       // Two strings sounding together (a new note over a ringing one) are
       // periodic at a common subharmonic, e.g. B3+E4 at E2. If a sub-multiple of
-      // the period also has a clear dip, prefer the strongest one. Single notes
-      // keep these dips above ~0.45 even with a weak fundamental.
+      // the period also has a clear dip, prefer the strongest one conservatively.
+      // Recorded strings can have strong harmonic dips; this is still monophonic.
       let mixture = null;
-      for (let m = 2; m <= 6; m++) {
+      // A half-period dip can be the second harmonic of one real string.
+      // Preserve its fundamental; octave-related mixtures are inherently ambiguous.
+      for (let m = 3; m <= 6; m++) {
         const center = tau / m;
         for (let t = Math.max(minTau, Math.floor(center) - 2); t <= Math.min(maxTau - 1, Math.ceil(center) + 2); t++) {
           if (diff[t] < MIXTURE_DIP && diff[t] <= diff[t - 1] && diff[t] <= diff[t + 1] && (!mixture || diff[t] < diff[mixture])) mixture = t;
@@ -158,7 +160,7 @@ export function createSession(drill, speed = 1) {
 }
 export function timingWindow(session) { return Math.min(0.3, session.beatSeconds * 0.44); }
 export function judge(session, midi, time, cents = 0) {
-  if (session.finished || !Number.isFinite(time) || !Number.isFinite(cents) || Math.abs(cents) > 45) return null;
+  if (session.finished || time <= (session.lastAcceptedOnset??-Infinity) || !Number.isFinite(time) || !Number.isFinite(cents) || Math.abs(cents) > 45) return null;
   // Expire earlier misses before awarding combo bonuses, independent of RAF cadence.
   expireNotes(session, time);
   const window = timingWindow(session);
@@ -166,6 +168,7 @@ export function judge(session, midi, time, cents = 0) {
   candidates.sort((a, b) => Math.abs(time - a.time) - Math.abs(time - b.time));
   const note = candidates[0];
   if (!note) return null;
+  session.lastAcceptedOnset=time;
   const delta = time - note.time;
   const perfectWindow = Math.min(0.09, session.beatSeconds * 0.18);
   const rating = Math.abs(delta) <= perfectWindow ? 'perfect' : delta < 0 ? 'early' : 'late';

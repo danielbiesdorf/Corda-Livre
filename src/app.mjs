@@ -6,7 +6,7 @@ const STORE = 'cordalivre.progress.v1', SETTINGS = 'cordalivre.settings.v1';
 const STEEL_SAMPLES = []; // Build embeds the verified local sample bank here.
 let steelBank = null;
 const emptyProgress = () => ({ version: 1, drills: {}, dates: [], seconds: 0, xp: 0 });
-let progress = emptyProgress(), settings = { latency: 0, sensitivity: 0.008, notation: 'fret', subdivisions: 1, motionGuide: true }, storageOK = true;
+let progress = emptyProgress(), settings = { latency: 0, sensitivity: 0.008, notation: 'fret', subdivisions: 1, motionGuide: true, inputDeviceId: '' }, storageOK = true;
 try {
   const saved = localStorage.getItem(STORE);
   if (saved) progress = sanitizeProgress(JSON.parse(saved),ACTIVITIES);
@@ -14,8 +14,9 @@ try {
   settings.notation = ['fret','letters','solfege'].includes(config.notation) ? config.notation : 'fret';
   settings.subdivisions = [1,2,4].includes(Number(config.subdivisions)) ? Number(config.subdivisions) : 1;
   settings.motionGuide = typeof config.motionGuide === 'boolean' ? config.motionGuide : !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  settings.inputDeviceId = typeof config.inputDeviceId==='string'&&config.inputDeviceId.length<=512?config.inputDeviceId:'';
   settings.latency = Math.min(400, Math.max(-200, Number(config.latency) || 0));
-  settings.sensitivity = [0.004,0.008,0.018].includes(Number(config.sensitivity)) ? Number(config.sensitivity) : 0.008;
+  settings.sensitivity = [0.001,0.004,0.008,0.018].includes(Number(config.sensitivity)) ? Number(config.sensitivity) : 0.008;
 } catch { storageOK = false; }
 let view = 'learn', selected = DRILLS[0], session = null, exploring = false, previewing = false;
 let context = null, stream = null, analyser = null, source = null, audioTimer = null, micGeneration = 0;
@@ -24,6 +25,8 @@ let nextPreviewNote = 0, lastScheduledBeat = -1, scheduledSounds = [], tracker =
 let selectedString = null, referenceUntil = 0, flash = null, nextLoop = null, silentFrames = 0;
 let micRequest = null, startGeneration = 0, starting = false;
 let toastTimer, lastTargetKey = '', lastFeedbackKey = '';
+let testingInput=false, inputListGeneration=0, inputStartedAt=0, inputLastDraw=-Infinity;
+let inputDescription='', inputPeak=0;
 const escapeMarkup = value => String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const fmt = n => Math.round(n).toLocaleString('pt-BR');
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
@@ -239,11 +242,12 @@ async function startMic() {
       await getContext();
       if (!current()) return false;
       $('mic-status').textContent = 'Aguardando permissão…'; $('tuner-mic').textContent = 'Cancelar solicitação';
-      captured = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false });
+      const deviceId=testingInput?($('input-device')?.value||''):settings.inputDeviceId;
+      captured = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, ...(deviceId?{deviceId:{exact:deviceId}}:{}) }, video: false });
       if (!current()) { releaseCapture(captured); return false; }
       if (!captured.getAudioTracks().some(track => track.readyState === 'live')) throw new Error('Nenhuma entrada de áudio ativa foi recebida.');
       input = context.createMediaStreamSource(captured);
-      const meter = context.createAnalyser(); meter.fftSize = 4096; meter.smoothingTimeConstant = 0;
+      const meter = context.createAnalyser(); meter.fftSize = context.sampleRate>48000?8192:4096; meter.smoothingTimeConstant = 0;
       input.connect(meter); // Never route microphone audio to the speakers.
       if (!current()) { releaseCapture(captured, input); return false; }
       captured.getTracks().forEach(track => track.addEventListener('ended', () => {
@@ -253,17 +257,31 @@ async function startMic() {
         toast('O microfone foi desconectado. Reconecte para continuar.');
       }));
       stream = captured; source = input; analyser = meter; tracker = new AttackTracker();
+      const track=captured.getAudioTracks()[0];
+      inputDescription=(track.label||'Entrada permitida pelo navegador')+' · '+Math.round(context.sampleRate)+' Hz';
+      inputStartedAt=context.currentTime;inputLastDraw=-Infinity;inputPeak=0;silentFrames=0;
+      if($('input-test'))$('input-test').textContent=testingInput?'Parar teste':'Testar entrada';
+      refreshInputDevices();
       $('mic-led').classList.add('on'); $('mic-status').textContent = 'Microfone ativo'; $('tuner-mic').textContent = 'Desligar microfone';
       const samples = new Float32Array(meter.fftSize);
-      audioTimer = setInterval(() => analyzeMic(samples), 35);
+      audioTimer = setInterval(() => {
+        try { analyzeMic(samples); }
+        catch(error) {
+          if(running)pauseSession();else stopMic();
+          renderInputState('indisponível','A entrada abriu, mas a leitura do áudio falhou. Tente outra entrada ou reabra o navegador.');
+          toast('Falha ao ler a entrada: '+error.message);
+        }
+      }, 35);
       return true;
     } catch (error) {
       releaseCapture(captured, input);
       if (stream === captured && captured) { clearInterval(audioTimer); audioTimer = null; stream = null; source = null; analyser = null; }
       if (!current()) return false;
-      const errors = { NotAllowedError: 'Permita o microfone no navegador. Você também pode explorar pelo teclado.', NotFoundError: 'Nenhum microfone encontrado. Conecte um microfone ou uma interface de áudio.', NotReadableError: 'O microfone está ocupado ou indisponível. Confira outros aplicativos de áudio.' };
+      const errors = { NotAllowedError: 'Permita o microfone no navegador. Você também pode explorar pelo teclado.', NotFoundError: 'Nenhum microfone encontrado. Conecte um microfone ou uma interface de áudio.', NotReadableError: 'O microfone está ocupado ou indisponível. Confira outros aplicativos de áudio.', OverconstrainedError: 'A entrada escolhida está indisponível. Abra as configurações e selecione outra entrada.' };
       $('mic-led').classList.remove('on'); $('mic-status').textContent = 'Microfone indisponível'; $('tuner-mic').textContent = 'Ativar microfone';
-      toast(errors[error.name] || `Não foi possível iniciar o áudio: ${error.message}`);
+      const message=errors[error.name] || `Não foi possível iniciar o áudio: ${error.message}`;
+      testingInput=false;if($('input-test'))$('input-test').textContent='Testar entrada';
+      renderInputState('indisponível',message);toast(message);
       return false;
     } finally {
       if (micRequest === request) micRequest = null;
@@ -277,7 +295,9 @@ function stopMic() {
   const captured = stream, input = source;
   stream = null; source = null; analyser = null;
   releaseCapture(captured, input);
-  micPitch = null; tracker = new AttackTracker();
+  micPitch = null; tracker = new AttackTracker();testingInput=false;
+  if($('input-test'))$('input-test').textContent='Testar entrada';
+  renderInputState('desligada','Entrada desligada. Teste o microfone nas configurações.');
   $('mic-led').classList.remove('on'); $('mic-status').textContent = 'Microfone desligado'; $('tuner-mic').textContent = 'Ativar microfone';
   $('detected-note').textContent = 'Aguardando uma nota';
 }
@@ -289,15 +309,17 @@ function analyzeMic(samples) {
   for (let i = samples.length - 256; i < samples.length; i++) rms += samples[i] * samples[i];
   rms = Math.sqrt(rms / 256);
   const now = context.currentTime;
-  if (now < referenceUntil) { tracker = new AttackTracker(); return; }
-  const pitch = detectPitch(samples, context.sampleRate, settings.sensitivity);
+  const floor=testingInput?Number($('sensitivity').value):settings.sensitivity;
+  if (now < referenceUntil) { tracker = new AttackTracker();updateInputDiagnostics(samples,null,floor,now,true);return; }
+  const pitch = detectPitch(samples, context.sampleRate, floor);
+  updateInputDiagnostics(samples,pitch,floor,now);
   micPitch = pitch;
-  const onset = tracker.update(rms, pitch, now, settings.sensitivity);
+  const onset = tracker.update(rms, pitch, now, floor, samples, context.sampleRate);
   if (pitch) {
     silentFrames = 0;
     $('detected-note').textContent = `${pitch.name}${pitch.octave} · ${Math.round(pitch.cents)>0?'+':''}${Math.round(pitch.cents)} cents`;
     if (view === 'tuner') updateTuner(pitch);
-    if (view === 'practice' && running && !exploring && onset !== null) submitNote(pitch.midi, onset - startTime - settings.latency / 1000, pitch.cents);
+    if (!testingInput && view === 'practice' && running && !exploring && !previewing && onset !== null) submitNote(pitch.midi, onset - startTime - settings.latency / 1000, pitch.cents);
   } else {
     silentFrames++;
     if (silentFrames > 10) {
@@ -751,17 +773,20 @@ $('latency').value=settings.latency;$('latency-value').textContent=`${settings.l
 function openSettings(){
   clearTimeout(nextLoop);nextLoop=null;
   if(running)pauseSession();
-  else if(starting || micRequest){cancelSessionStart();stopMic();}
+  else {cancelSessionStart();stopMic();}
+  $('input-device').value=settings.inputDeviceId;refreshInputDevices(settings.inputDeviceId);
   $('settings-dialog').returnValue='cancel';
   $('settings-dialog').showModal();
 }
 $('settings-open').onclick=openSettings;$('about-settings').onclick=openSettings;
 $('latency').oninput=()=>{$('latency-value').textContent=`${$('latency').value} ms`;};
 $('settings-dialog').addEventListener('close',()=>{
+  if(testingInput || micRequest || stream)stopMic();
+  inputListGeneration++;
   if($('settings-dialog').returnValue==='save'){
-    settings={...settings,latency:Number($('latency').value),sensitivity:Number($('sensitivity').value),notation:$('tab-notation')?.value||settings.notation,subdivisions:Number($('tab-subdivisions')?.value)||settings.subdivisions,motionGuide:$('tab-motion-guide')?.checked??settings.motionGuide};
+    settings={...settings,inputDeviceId:$('input-device').value,latency:Number($('latency').value),sensitivity:Number($('sensitivity').value),notation:$('tab-notation')?.value||settings.notation,subdivisions:Number($('tab-subdivisions')?.value)||settings.subdivisions,motionGuide:$('tab-motion-guide')?.checked??settings.motionGuide};
     try{localStorage.setItem(SETTINGS,JSON.stringify(settings));}catch{toast('Configurações aplicadas nesta sessão. O navegador bloqueou o salvamento.');}
-  } else {$('latency').value=settings.latency;$('latency-value').textContent=`${settings.latency} ms`;$('sensitivity').value=settings.sensitivity;syncVisualOptions();}
+  } else {$('latency').value=settings.latency;$('latency-value').textContent=`${settings.latency} ms`;$('sensitivity').value=settings.sensitivity;syncVisualOptions();$('input-device').value=settings.inputDeviceId;}
   drawTab();
 });
 $('export-progress').onclick=()=>{
@@ -787,5 +812,76 @@ $('reset-progress').onclick=()=>{$('reset-dialog').returnValue='cancel';$('reset
 $('reset-dialog').addEventListener('close',()=>{if($('reset-dialog').returnValue==='confirm'){progress=emptyProgress();persist();renderProgress();renderSongs();toast('Progresso apagado deste navegador.');}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)pauseSession();else {cancelSessionStart();clearTimeout(nextLoop);nextLoop=null;stopMic();}}});
 window.addEventListener('pagehide',()=>{stopSession();stopMic();});
-renderProgress();renderSongs();renderTunerStrings();installVisualOptions();installPreviewControl();
+renderProgress();renderSongs();renderTunerStrings();installVisualOptions();installPreviewControl();installInputControls();
 if(!storageOK)setTimeout(()=>toast('Não foi possível ler o armazenamento local. Exporte o progresso para guardar seus resultados.'),500);
+
+
+function inputWidget(prefix){
+  const panel=document.createElement('div');panel.id=prefix+'-panel';panel.style.cssText='padding:12px 16px;margin:12px 0;border:1px solid #394b40;border-radius:12px;background:#18231d;text-align:left';
+  const title=document.createElement('strong');title.textContent='Sinal da entrada';
+  const meter=document.createElement('meter');meter.id=prefix+'-meter';meter.min=-90;meter.max=0;meter.value=-90;meter.setAttribute('aria-label','Nível da entrada em dBFS');meter.style.cssText='display:block;width:100%;height:18px;margin:8px 0';
+  const status=document.createElement('p');status.id=prefix+'-status';status.style.cssText='margin:4px 0';
+  const detail=document.createElement('small');detail.id=prefix+'-detail';detail.style.cssText='display:block;overflow-wrap:anywhere';
+  const settingsButton=document.createElement('button');settingsButton.type='button';settingsButton.className='text-button';settingsButton.textContent='Escolher / testar entrada';settingsButton.onclick=openSettings;
+  panel.append(title,meter,status,detail);if(prefix!=='input-settings')panel.append(settingsButton);return panel;
+}
+function installInputControls(){
+  const group=document.createElement('fieldset');group.id='audio-input-options';group.style.cssText='padding:12px;margin:16px 0;border:1px solid #394b40;border-radius:12px';
+  const legend=document.createElement('legend');legend.textContent='Entrada de áudio';
+  const label=document.createElement('label');label.className='field-label';label.textContent='Microfone ou interface';
+  const select=document.createElement('select');select.id='input-device';label.append(select);
+  const button=document.createElement('button');button.id='input-test';button.type='button';button.className='secondary';button.textContent='Testar entrada';
+  const help=document.createElement('p');help.className='small-copy';help.textContent='Escolha a entrada e teste antes de tocar. Permita o microfone para mostrar os nomes. O teste é local, sem gravação ou pontuação. Use Pronto para guardar a escolha.';
+  group.append(legend,label,button,help,inputWidget('input-settings'));
+  const sensitivity=$('sensitivity');const anchor=sensitivity.closest?.('label')||sensitivity;anchor.insertAdjacentElement?.('afterend',group);
+  const tunerPanel=inputWidget('input-tuner'),practicePanel=inputWidget('input-practice');
+  if($('tuner-mic').insertAdjacentElement)$('tuner-mic').insertAdjacentElement('afterend',tunerPanel);else $('view-tuner').append(tunerPanel);
+  const card=$('tab-wrap').closest?.('.game-card');if(card)card.insertAdjacentElement('afterend',practicePanel);else $('view-practice').append(practicePanel);
+  select.onchange=()=>{inputListGeneration++;if(testingInput||micRequest)stopMic();};
+  const verySensitive=document.createElement('option');verySensitive.value='0.001';verySensitive.textContent='Muito alta · entrada bem baixa';sensitivity.append(verySensitive);
+  button.onclick=async()=>{
+    if(testingInput||micRequest){stopMic();return;}
+    testingInput=true;button.textContent='Cancelar solicitação';
+    renderInputState('aguardando','Permita a entrada no navegador para iniciar o teste.');
+    await startMic();
+  };
+  navigator.mediaDevices?.addEventListener?.('devicechange',()=>{if($('settings-dialog').open)refreshInputDevices();});
+  refreshInputDevices(settings.inputDeviceId);renderInputState('desligada','Entrada desligada. Teste o microfone nas configurações.');
+}
+async function refreshInputDevices(preferred){
+  const select=$('input-device');if(!select)return;
+  const generation=++inputListGeneration,wanted=preferred??select.value??settings.inputDeviceId??'';
+  let devices=[];
+  try{devices=(await navigator.mediaDevices?.enumerateDevices?.()||[]).filter(device=>device.kind==='audioinput');}
+  catch{if(generation===inputListGeneration)$('input-settings-detail').textContent='Não foi possível listar entradas. Confira as permissões do navegador.';}
+  if(generation!==inputListGeneration)return;
+  select.replaceChildren();
+  const option=(value,text)=>{const item=document.createElement('option');item.value=value;item.textContent=text;select.append(item);};
+  option('','Padrão do navegador');
+  const seen=new Set(['']);for(const device of devices){if(seen.has(device.deviceId))continue;seen.add(device.deviceId);option(device.deviceId,device.label||'Entrada '+seen.size);}
+  if(wanted&&!seen.has(wanted))option(wanted,'Entrada salva indisponível · escolha outra');
+  select.value=wanted;
+}
+function renderInputState(state,message,db=-90,detail=''){
+  for(const prefix of ['input-settings','input-tuner','input-practice']){
+    const meter=$(prefix+'-meter'),status=$(prefix+'-status'),info=$(prefix+'-detail');
+    if(meter)meter.value=db;
+    if(status){status.textContent=message;status.dataset.state=state;}
+    if(info)info.textContent=detail;
+  }
+}
+function updateInputDiagnostics(samples,pitch,floor,now,reference=false){
+  let energy=0,peak=0;for(const value of samples){energy+=value*value;peak=Math.max(peak,Math.abs(value));}
+  inputPeak=Math.max(inputPeak,peak);if(now-inputLastDraw<.12)return;inputLastDraw=now;
+  const rms=Math.sqrt(energy/samples.length),db=rms>0?Math.max(-90,Math.min(0,20*Math.log10(rms))):-90;
+  let state,message;
+  if(now-inputStartedAt<.3){state='iniciando';message='Entrada aberta · aguardando sinal…';}
+  else if(peak<1e-6){state='sem-sinal';message='Nenhum sinal está chegando. Confira a entrada selecionada e o mute no Windows/navegador.';}
+  else if(inputPeak>=.98){state='saturado';message='Sinal saturando. Reduza o ganho da entrada ou afaste o microfone.';}
+  else if(reference){state='referência';message='Aguardando a referência sonora terminar.';}
+  else if(rms<floor){state='baixo';message='Som recebido, mas abaixo da sensibilidade. Aproxime o microfone ou aumente a sensibilidade.';}
+  else if(pitch){state='nota';message='Nota reconhecida: '+pitch.name+pitch.octave;}
+  else{state='som';message='Som recebido, sem nota estável. Toque uma corda por vez e deixe soar.';}
+  renderInputState(state,message,db,inputDescription+' · nível '+Math.round(db)+' dBFS · piso '+Math.round(20*Math.log10(floor))+' dBFS');
+  inputPeak=0;
+}

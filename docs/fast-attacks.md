@@ -230,3 +230,7 @@ Faça este roteiro com a fiação proposta aplicada numa branch de integração,
 7. **Ligados:** Mi4–Fá4–Sol4 em hammer-on e pull-off na 1ª corda. Esperado: contagem por mudança de altura, possivelmente com atraso maior.
 
 **Critério de aceitação** para considerar `practiceSpeed` 1,0: ≥ 95% de acertos nos passos 2 e 5 a 100%, e zero ataques extras no passo 1, nos dois tipos de entrada (microfone e interface).
+
+## Revisão e integração posteriores pelo Codex
+
+A integração e seus achados estão em docs/fast-attacks-review.md. O modo buffer agora é chamado pelo controlador. Foram corrigidas promoções de oitava observadas nas gravações CC0 e uma lacuna do teste de duplicatas. Os números anteriores pertencem ao commit original e a sinais sintetizados; não devem ser atribuídos à revisão sem repetir o ensaio.

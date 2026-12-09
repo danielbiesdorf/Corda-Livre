@@ -103,3 +103,7 @@ Testes com ondas sintetizadas e DOM simulado não certificam precisão em um ins
 Licença **MIT**, preservada em [LICENSE](LICENSE). Código, drills e SVG próprios; melodias tradicionais/de Beethoven com mapeamento para violão documentado. A partitura MusicXML completa de Für Elise é identificada como OpenScore CC0 e tem sua origem/hash preservados. A prévia usa gravações CC0 do Meta Open Sound, documentadas em [créditos de terceiros](THIRD_PARTY_NOTICES.md). Nenhuma biblioteca de terceiros incorporada até esta versão. Futuras dependências devem registrar origem, versão e licença. A preparação do repositório não cria remoto nem publica o projeto.
 
 A prática de Für Elise completa abre em **65%**, por causa das passagens rápidas e do limite atual de ataques do detector; o botão Ouvir do catálogo inicia em 100% do andamento de estudo. O campo opcional practiceSpeed do manifesto define essa velocidade inicial entre as opções do app, sem alterar as notas/durações ou o andamento base. O usuário pode escolher outra velocidade.
+
+## Testar a entrada de áudio
+
+Abra ⚙ → Entrada de áudio, escolha o microfone/interface e clique em Testar entrada. O medidor distingue ausência de sinal, volume baixo e som recebido sem nota estável. Use Pronto para guardar a escolha; cancelar encerra o teste e mantém as preferências anteriores. Para entrada muito baixa, há sensibilidade Muito alta. O teste é local e não grava áudio nem pontua.

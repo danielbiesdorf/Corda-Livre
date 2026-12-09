@@ -92,3 +92,7 @@ Revisão independente do novo diff pelo Claude continua pendente; roteiro em doc
 Ajuste de início conservador após a inspeção do detector: practiceSpeed=0,65 na versão completa; Ouvir do catálogo continua em 100%. Fluxos e BPM inicial cobertos em simulação separada da execução musical. O reconhecimento rápido não foi alterado nem certificado.
 
 Conferência adicional no navegador real após o ajuste: Praticar abriu em 65% / BPM mostrado 62, prévia desligada; Ouvir do catálogo abriu em 100% / BPM 96, microfone desligado. Sem erros/avisos observados em localhost:3796; aba temporária fechada.
+
+## Revisão de ataques rápidos e diagnóstico — 2026-12-09
+
+109 testes aprovados, zero falhas/skips neste Windows. Detalhes, achados e comparação com gravações em docs/fast-attacks-review.md. A captura de entrada Realtek e o medidor foram exercitados no Chromium a 48 kHz, sem gravação persistida. O usuário confirmou reconhecimento de notas após atualizar. Ataques rápidos e latência com instrumento físico ainda não foram medidos.

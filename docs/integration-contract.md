@@ -73,3 +73,7 @@ Contrato da rodada em docs/repertoire-contract.md. Novo módulo próprio src/rep
 Contrato em docs/import-contract.md. Codex mantém scripts/read-musicxml.ps1, scripts/import-musicxml.mjs, scripts/lib/, scripts/sync-steel-samples.mjs, content/ e src/imported-repertoire.mjs. Build incorpora os dados antes de repertoire; não resolver imports externos em runtime. Filtros derivam níveis do catálogo; títulos importados são texto. IDs existentes, progresso v1 e arquivos do Claude permanecem preservados. Arquivos gerados por importação devem ser recriados pelo manifesto; não editados em paralelo. A nova rodada ainda requer revisão independente.
 
 A prática de Für Elise completa abre em **65%**, por causa das passagens rápidas e do limite atual de ataques do detector; o botão Ouvir do catálogo inicia em 100% do andamento de estudo. O campo opcional practiceSpeed do manifesto define essa velocidade inicial entre as opções do app, sem alterar as notas/durações ou o andamento base. O usuário pode escolher outra velocidade.
+
+## Entrada e ataques: rodada de revisão
+
+Contrato em docs/audio-input-contract.md. detectPitch adiciona span; AttackTracker.update aceita samples/sampleRate opcionais; findOnsets e ATTACK_LIMITS são exportados. O controlador usa os seis argumentos. settings.v1 adiciona inputDeviceId local, padrão vazio. Novos controles audio-input-options/input-device/input-test e painéis input-settings/input-tuner/input-practice são instalados pelo controlador, sem alterar arquivos do Claude. judge rejeita reutilizar/retroceder um instante de ataque já aceito.

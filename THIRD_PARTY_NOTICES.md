@@ -30,3 +30,7 @@ Brilha, Brilha, Estrelinha (melodia tradicional) e temas de Beethoven (Für Elis
 - Adaptação pelo Corda Livre: todas as seções e repetições da pauta superior, redução a melodia monofônica, transposição e ajustes de registro/digitação. Não inclui a gravação de uma performance de terceiros.
 - Cinco escolhas editoriais D4→E4, nos compassos de origem 22, 46, 60, 90 e 104, alinham fechamentos à edição Mutopia 931. São ajustes explícitos do arranjo; a fonte e seus valores originais permanecem auditáveis. Detalhes em content/collection.json e docs/music-sources.md.
 - Relatório reproduzível em content/imported/song-elise-completa.json: 106 compassos escritos, 127 passagens após repetições, 551 ataques da adaptação; 51 notas simultâneas descartadas, 3 ornamentos omitidos e 13 mudanças de oitava adicionais à transposição geral.
+
+## Fixtures de áudio gravado
+
+Os cinco quadros em tests/fixtures/recorded-pitch-frames.json derivam das gravações Meta Steel Guitar CC0 já descritas acima. Decodificados no Chromium a 48 kHz e quantizados para PCM S16LE/base64 para regressão offline. Cada quadro registra nome/hash da fonte e instante final; não são gravações do microfone do usuário.
