@@ -52,3 +52,10 @@ src/music.mjs guarda digitações e durações autorais, além de helpers puros 
 ## Prévia sonora de violão de aço
 
 Build lê manifesto e verifica hashes dos Ogg antes de embutir base64 no marcador STEEL_SAMPLES do controlador. Os dois HTMLs permanecem autossuficientes. prepareSteelGuitar decodifica apenas notas do drill, com cache por contexto e pedidos compartilhados por corda/casa; o relógio inicia após a preparação. steelNote agenda AudioBufferSourceNode na altura gravada e aplica fade para limitar duração. O mesmo timer de 25 ms agenda metrônomo e prévia 110 ms à frente. Navegação/pausa invalidam inícios e cancelam as fontes. O modo de escuta não captura entrada, não passa por judge/expireNotes e não escreve progresso. Licença e origem em THIRD_PARTY_NOTICES.md.
+
+
+## Catálogo e linha de tempo musical
+
+src/repertoire.mjs define obras, arranjos, digitação, durações e busca/estrelas. ACTIVITIES reúne os drills e os arranjos sem misturar o denominador de conclusão dos drills. O controlador instala a navegação/tela Músicas e usa o mesmo transporte/canvas para músicas. O build remove imports conhecidos dos três módulos próprios, verifica cobertura das gravações para todas as atividades e embute CSS/áudio. Progresso permanece no mapa v1 por ID de atividade.
+
+createSession calcula a contagem com o compasso e a anacruse e define endTime a partir da extensão escrita e da última sustentação. measureAt fornece pulso, barra e número do compasso para canvas/metrônomo. Notas não recebem duração automaticamente pelo próximo ataque. O catálogo atual é monofônico; expansões com acordes exigem outro contrato.

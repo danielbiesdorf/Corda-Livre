@@ -61,3 +61,8 @@ HTML/CSS do Claude foram combinados em branch de protótipo; novos controles sã
 ## Prévia sonora com cordas de aço
 
 Contrato em docs/preview-contract.md: novo checkbox note-preview instalado pelo controlador, modo de escuta exclusivo sem microfone/XP e agendador compartilhado com metrônomo. O build incorpora assets/steel-guitar/manifest.json e gravações verificadas por SHA-256. Preservar o marcador STEEL_SAMPLES de src/app.mjs e incluir assets/ no projeto completo. Claude não deve duplicar o checkbox ao mover controles para HTML/CSS. A revisão desta nova rodada ainda está pendente.
+
+
+## Biblioteca de músicas
+
+Contrato da rodada em docs/repertoire-contract.md. Novo módulo próprio src/repertoire.mjs e stylesheet src/repertoire.css; build incorpora ambos. ACTIVITIES valida os IDs de progresso no controlador, mantendo a API sanitizeProgress(value, activities=DRILLS). createSession agora inclui beatsPerBar, beatUnit, pickupBeats, countInBeats e endTime. Drills mantêm defaults 4/4 e quatro pulsos de preparação. measureAt alinha grade/acento ao compasso e anacruse. Claude preserva IDs da tela e coordena migração de estrutura; não duplicar o botão songs ou alterar o CSS novo em paralelo.

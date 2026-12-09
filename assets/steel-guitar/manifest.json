@@ -157,6 +157,30 @@
       "file": "INSGuitarSteel_StringA_Vel02_B2_01.ogg",
       "bytes": 103154,
       "sha256": "092541f3135e2d32423135e41cd0d7ed7e2f41d3c307d583deae5659a5b3f999"
+    },
+    {
+      "string": 1,
+      "fret": 4,
+      "midi": 63,
+      "file": "INSGuitarSteel_StringB_Vel02_Ds4_01.ogg",
+      "bytes": 82346,
+      "sha256": "8ee56e739027c97d75c5050311f4f3114528e45e0304e03cf991b9200331dca8"
+    },
+    {
+      "string": 2,
+      "fret": 1,
+      "midi": 56,
+      "file": "INSGuitarSteel_StringG_Vel02_Gs3_01.ogg",
+      "bytes": 105605,
+      "sha256": "8ebd058a7d7cd3dc4af2882d277a23228572ca3a361596c4d11086d1dbabf26d"
+    },
+    {
+      "string": 5,
+      "fret": 3,
+      "midi": 43,
+      "file": "INSGuitarSteel_StringLowE_Vel02_G2_01.ogg",
+      "bytes": 97659,
+      "sha256": "c641ff5f3b777fac567abce68645aeaaa984ddc8eb37cbdda87faad1895270c4"
     }
   ]
 }

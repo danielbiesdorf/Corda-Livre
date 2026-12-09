@@ -24,3 +24,7 @@
 14. Release portátil reproduzível e publicação somente após autorização. Outros instrumentos depois de estabilizar notas isoladas.
 
 Esta lista não autoriza execução automática de todos os itens. Não há remoto nem publicação nesta rodada.
+
+## Repertório nesta branch
+
+Implementado: menu Músicas, três obras/seis arranjos, níveis, busca/filtro, estrelas/recordes e notas com duração/pausas explícitas; documentos docs/music-sources.md e docs/repertoire-contract.md. Próximos passos: revisão musical por professor/usuário, legibilidade dos níveis e matriz de áudio real. Ampliar catálogo com arranjos autorizados após essa revisão. Acordes simultâneos dependem de novo motor/contrato; baixos alternados atuais não os substituem na avaliação.

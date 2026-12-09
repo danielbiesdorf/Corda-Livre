@@ -135,7 +135,10 @@ DRILLS.find(item=>item.id==='cordas-graves').tip='Use a palheta ou o polegar com
 
 export function createSession(drill, speed = 1) {
   const beatSeconds = 60 / (drill.bpm * speed);
-  return { beatSeconds, notes: drill.notes.map(note => ({ ...note, time: (note.beat + 4) * beatSeconds, result: null })), score: 0, combo: 0, bestCombo: 0, hits: 0, perfect: 0, errors: [], pendingMisses: [], finished: false };
+  const beatsPerBar=drill.beatsPerBar??4, pickupBeats=drill.pickupBeats??0;
+  const countInBeats=drill.countInBeats??(beatsPerBar-pickupBeats);
+  const endBeat=Math.max(drill.beats,...drill.notes.map(note=>note.beat+(note.durationBeats??1)));
+  return { beatSeconds, beatsPerBar, beatUnit:drill.beatUnit??4, pickupBeats, countInBeats, endTime:(countInBeats+endBeat)*beatSeconds, notes: drill.notes.map(note => ({ ...note, time: (note.beat + countInBeats) * beatSeconds, result: null })), score: 0, combo: 0, bestCombo: 0, hits: 0, perfect: 0, errors: [], pendingMisses: [], finished: false };
 }
 export function timingWindow(session) { return Math.min(0.3, session.beatSeconds * 0.44); }
 export function judge(session, midi, time, cents = 0) {
@@ -205,10 +208,10 @@ export function mergeDrillProgress(saved, incoming) {
   };
 }
 
-export function sanitizeProgress(value) {
+export function sanitizeProgress(value, activities = DRILLS) {
   if (!value || value.version !== 1 || typeof value.drills !== 'object' || !value.drills) throw new Error('Arquivo de progresso incompatível.');
   const drills = {};
-  for (const d of DRILLS) {
+  for (const d of activities) {
     const item = value.drills[d.id];
     if (!item || typeof item !== 'object') continue;
     drills[d.id] = {
@@ -220,4 +223,10 @@ export function sanitizeProgress(value) {
   }
   const dates = Array.isArray(value.dates) ? [...new Set(value.dates.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))].slice(-366) : [];
   return { version: 1, drills, dates, seconds: Math.min(1e9, Math.max(0, Number(value.seconds) || 0)), xp: Math.min(1e9, Math.max(0, Number(value.xp) || 0)) };
+}
+
+export function measureAt(session, absoluteBeat) {
+  const relative=absoluteBeat-session.countInBeats-session.pickupBeats;
+  const phase=((relative%session.beatsPerBar)+session.beatsPerBar)%session.beatsPerBar;
+  return {pulse:phase+1,boundary:Math.abs(phase)<1e-8,number:relative>=0?Math.floor(relative/session.beatsPerBar)+1:0};
 }

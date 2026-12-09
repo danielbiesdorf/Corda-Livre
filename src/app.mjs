@@ -1,4 +1,5 @@
-import { STRINGS, STRING_NAMES, DRILLS, CHAPTERS, frequencyFor, noteFor, detectPitch, createSession, judge, expireNotes, sanitizeProgress, AttackTracker, mergeDrillProgress, consumeMisses, FINGER_STYLES, tabPresentation, rhythmGuide, tabLayout } from './music.mjs';
+import { STRINGS, STRING_NAMES, DRILLS, CHAPTERS, frequencyFor, noteFor, detectPitch, createSession, judge, expireNotes, sanitizeProgress, AttackTracker, mergeDrillProgress, consumeMisses, FINGER_STYLES, tabPresentation, rhythmGuide, tabLayout, measureAt } from './music.mjs';
+import { SONGS, ARRANGEMENTS, ACTIVITIES, starsFor, filterSongs } from './repertoire.mjs';
 
 const $ = id => document.getElementById(id);
 const STORE = 'cordalivre.progress.v1', SETTINGS = 'cordalivre.settings.v1';
@@ -8,7 +9,7 @@ const emptyProgress = () => ({ version: 1, drills: {}, dates: [], seconds: 0, xp
 let progress = emptyProgress(), settings = { latency: 0, sensitivity: 0.008, notation: 'fret', subdivisions: 1, motionGuide: true }, storageOK = true;
 try {
   const saved = localStorage.getItem(STORE);
-  if (saved) progress = sanitizeProgress(JSON.parse(saved));
+  if (saved) progress = sanitizeProgress(JSON.parse(saved),ACTIVITIES);
   const config = JSON.parse(localStorage.getItem(SETTINGS) || '{}');
   settings.notation = ['fret','letters','solfege'].includes(config.notation) ? config.notation : 'fret';
   settings.subdivisions = [1,2,4].includes(Number(config.subdivisions)) ? Number(config.subdivisions) : 1;
@@ -48,16 +49,90 @@ function showView(name) {
   view = name;
   document.querySelectorAll('.view').forEach(el => el.hidden = el.id !== `view-${name}`);
   document.querySelectorAll('.nav-button').forEach(el => {
-    const active = el.dataset.view === name || (name === 'practice' && el.dataset.view === 'learn');
+    const active = el.dataset.view === name || (name === 'practice' && el.dataset.view === (selected.kind==='song'?'songs':'learn'));
     el.classList.toggle('active', active);
     active ? el.setAttribute('aria-current','page') : el.removeAttribute('aria-current');
   });
   if (name === 'learn' || name === 'progress') renderProgress();
+  if (name === 'songs') renderSongs();
   if (name === 'practice') requestAnimationFrame(drawTab);
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
+installSongLibrary();
+
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));
 document.querySelector('.brand').addEventListener('click', e => { e.preventDefault(); showView('learn'); });
+
+function installSongLibrary() {
+  const nav=document.querySelector('.sidebar nav'), main=$('conteudo');
+  if(!nav||!main)return;
+  const button=document.createElement('button');button.className='nav-button';button.dataset.view='songs';button.title='Músicas';
+  const icon=document.createElement('span');icon.setAttribute('aria-hidden','true');icon.textContent='♫';
+  button.append(icon,document.createTextNode('Músicas'));
+  nav.insertBefore(button,nav.querySelector?.('[data-view="tuner"]')||null);
+  const section=document.createElement('section');section.id='view-songs';section.className='view';section.hidden=true;
+  const eyebrow=document.createElement('p');eyebrow.className='eyebrow';eyebrow.textContent='SEU PRIMEIRO REPERTÓRIO';
+  const heading=document.createElement('h1');heading.textContent='Toque algo que você conhece.';
+  const intro=document.createElement('p');intro.className='song-intro';intro.textContent='Escolha uma música e um arranjo. Ouça primeiro, toque devagar e volte para conquistar suas estrelas. Melodias em domínio público, em versões para violão de cordas de aço.';
+  const filters=document.createElement('div');filters.className='song-filters';
+  const searchLabel=document.createElement('label');searchLabel.textContent='Buscar música ou compositor';
+  const search=document.createElement('input');search.id='songs-search';search.type='search';search.placeholder='Estrelinha, Für Elise, Beethoven…';search.value='';
+  searchLabel.append(search);
+  const levelLabel=document.createElement('label');levelLabel.textContent='Dificuldade do arranjo';
+  const level=document.createElement('select');level.id='songs-level';
+  for(const [value,text]of [['99','Todos os níveis'],['1','Até nível 1'],['2','Até nível 2'],['3','Até nível 3']]){
+    const option=document.createElement('option');option.value=value;option.textContent=text;level.append(option);
+  }
+  level.value='99';levelLabel.append(level);filters.append(searchLabel,levelLabel);
+  const count=document.createElement('p');count.id='songs-count';count.setAttribute('role','status');
+  const grid=document.createElement('div');grid.id='songs-grid';grid.className='song-grid';
+  const empty=document.createElement('p');empty.id='songs-empty';empty.hidden=true;empty.textContent='Nenhuma música encontrada. Experimente outro nome ou aumente o nível do filtro.';
+  const help=document.createElement('p');help.className='song-intro';help.textContent='Nível é a dificuldade deste arranjo, não a sua pontuação. Estrelas: 60%, 80% e 95% de acertos, em qualquer velocidade. Aqui você toca uma nota por vez; os baixos dos níveis maiores são alternados. Versões com acordes simultâneos ainda não estão disponíveis.';
+  section.append(eyebrow,heading,intro,filters,count,grid,empty,help);
+  main.insertBefore(section,document.querySelector('.footer'));
+  search.oninput=renderSongs;level.onchange=renderSongs;
+}
+function renderSongs() {
+  const grid=$('songs-grid');if(!grid)return;
+  const max=Number($('songs-level').value)||99;
+  const songs=filterSongs($('songs-search').value,max);grid.replaceChildren();
+  let variants=0;
+  for(const song of songs){
+    const arrangements=ARRANGEMENTS.filter(item=>item.songId===song.id&&item.level<=max);variants+=arrangements.length;
+    const card=document.createElement('article');card.className='song-card';
+    const cover=document.createElement('div');cover.className='song-cover '+song.theme;cover.setAttribute('aria-hidden','true');
+    const label=document.createElement('small');label.textContent=song.composer==='Tradicional'?'TRADICIONAL':'BEETHOVEN';
+    const art=document.createElement('span');art.className='song-symbol';art.textContent=song.symbol;
+    const badge=document.createElement('span');badge.className='song-level-badge';badge.textContent=String(Math.min(...arrangements.map(item=>item.level)));
+    cover.append(label,art,badge);
+    const body=document.createElement('div');body.className='song-body';
+    const title=document.createElement('h2');title.textContent=song.title;
+    const composer=document.createElement('p');composer.className='song-composer';composer.textContent=song.composer+' · violão / guitarra';
+    const description=document.createElement('p');description.className='song-description';description.textContent=song.description;
+    body.append(title,composer,description);
+    for(const activity of arrangements){
+      const row=document.createElement('div');row.className='song-arrangement';
+      const name=document.createElement('h3');
+      const level=document.createElement('span');level.className='song-level';level.textContent=String(activity.level);level.setAttribute('aria-label','Nível '+activity.level);
+      name.append(level,document.createTextNode(activity.name));
+      const meta=document.createElement('p');meta.className='song-meta';meta.textContent=activity.beatsPerBar+'/'+activity.beatUnit+' · '+activity.bpm+' '+(activity.beatUnit===8?'colcheias':'semínimas')+'/min · ~'+Math.round(activity.beats*60/activity.bpm)+' s';
+      const saved=progress.drills[activity.id],stars=starsFor(saved?.accuracy);
+      const results=document.createElement('div');results.title='Estrelas pela melhor precisão; pontos e precisão podem vir de sessões diferentes.';
+      const rating=document.createElement('span');rating.className='song-stars';rating.setAttribute('role','img');rating.setAttribute('aria-label',stars+' de 3 estrelas');rating.textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
+      const record=document.createElement('span');record.className='song-record';record.textContent=saved?fmt(saved.score)+' pts · '+Math.round(saved.accuracy)+'% · '+Math.round(saved.speed*100)+'% da velocidade':'Sem resultados ainda';
+      results.append(rating,record);
+      const actions=document.createElement('div');actions.className='song-actions';
+      const practice=document.createElement('button');practice.className='primary';practice.textContent='Praticar';practice.dataset.arrangement=activity.id;practice.dataset.action='practice';practice.setAttribute('aria-label','Praticar '+song.title+', '+activity.name+', nível '+activity.level);practice.onclick=()=>openDrill(activity);
+      const listen=document.createElement('button');listen.className='secondary';listen.textContent='Ouvir';listen.dataset.arrangement=activity.id;listen.dataset.action='listen';listen.setAttribute('aria-label','Ouvir '+song.title+', '+activity.name+', nível '+activity.level);listen.onclick=()=>{openDrill(activity);changePracticeMode('preview');return startSession();};
+      actions.append(practice,listen);row.append(name,meta,results,actions);body.append(row);
+    }
+    const source=document.createElement('a');source.className='song-source';source.href=song.source;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Referência de partitura ↗';body.append(source);
+    card.append(cover,body);grid.append(card);
+  }
+  $('songs-count').textContent=songs.length+' '+(songs.length===1?'música':'músicas')+' · '+variants+' '+(variants===1?'arranjo':'arranjos');
+  $('songs-empty').hidden=songs.length!==0;
+}
+
 
 function renderProgress() {
   const complete = DRILLS.filter(d => progress.drills[d.id]?.accuracy >= 80).length;
@@ -83,8 +158,10 @@ function renderProgress() {
     $('chapters').append(section);
   });
   $('progress-summary').innerHTML = `<div><span class="stat-icon">◷</span><div><strong>${Math.floor(progress.seconds / 60)} min</strong><small>tocando de verdade</small></div></div><div><span class="stat-icon">✦</span><div><strong>${fmt(progress.xp)} XP</strong><small>em sessões com microfone</small></div></div><div><span class="stat-icon">◎</span><div><strong>${progress.dates.length} ${progress.dates.length === 1 ? 'dia' : 'dias'}</strong><small>com prática registrada</small></div></div>`;
+  const historyTitle=document.querySelector('.progress-panel h2');if(historyTitle)historyTitle.textContent='Seu histórico de prática';
+  const historyHelp=document.querySelector('.progress-panel>p');if(historyHelp)historyHelp.textContent='Recordes de drills e músicas, separados por arranjo. Pontos e precisão podem vir de sessões diferentes.';
   $('progress-table').innerHTML = '<div class="progress-row header"><strong>EXERCÍCIO</strong><span>MELHOR</span><span>ACERTOS</span><span>VEZES</span></div>';
-  DRILLS.forEach(d => {
+  ACTIVITIES.forEach(d => {
     const saved = progress.drills[d.id]; const row = document.createElement('div'); row.className = 'progress-row';
     row.innerHTML = `<div>${d.title}<small>${saved ? `Melhor acerto a ${Math.round(saved.speed*100)}% da velocidade` : 'Seu primeiro treino está esperando.'}</small></div><span>${saved ? fmt(saved.score) : '—'}</span><span>${saved ? `${Math.round(saved.accuracy)}%` : '—'}</span><span>${saved?.plays || '—'}</span>`;
     $('progress-table').append(row);
@@ -97,7 +174,11 @@ function openDrill(drill) {
   syncPracticeInstructions();
   lastTargetKey = ''; $('accessible-target').textContent = '';
   $('drill-title').textContent = drill.title; $('drill-subtitle').textContent = drill.subtitle;
-  $('drill-chapter').textContent = CHAPTERS[drill.chapter].title.toUpperCase(); $('drill-tip').textContent = drill.tip;
+  $('drill-chapter').textContent = drill.kind==='song' ? 'MÚSICAS · NÍVEL '+drill.level : CHAPTERS[drill.chapter].title.toUpperCase();
+  $('practice-back').textContent = drill.kind==='song' ? '‹ Voltar às músicas' : '‹ Voltar para a trilha';
+  $('result-retry').textContent = drill.kind==='song' ? 'Repetir arranjo' : 'Repetir drill';
+  $('result-close').textContent = drill.kind==='song' ? 'Voltar às músicas' : 'Voltar à trilha';
+  $('result-next').textContent = drill.kind==='song' ? 'Próximo arranjo' : 'Próximo drill'; $('drill-tip').textContent = drill.tip;
   $('speed').value = '1'; $('loop').checked = false;
   $('practice-mode-label').textContent = 'Prática com microfone';
   $('keyboard-hint').hidden = true; $('demo-button').textContent = 'Explorar pelo teclado';
@@ -108,7 +189,7 @@ function openDrill(drill) {
   $('bpm-value').textContent = drill.bpm; setFeedback('Vamos começar?');
   showView('practice');
 }
-$('practice-back').onclick = () => showView('learn');
+$('practice-back').onclick = () => showView(selected.kind==='song'?'songs':'learn');
 $('speed').onchange = () => {
   $('bpm-value').textContent = Math.round(selected.bpm * Number($('speed').value));
   if (paused) {
@@ -284,7 +365,7 @@ function scheduleMetronome() {
   let next = lastScheduledBeat + 1;
   while (startTime + next * beatSeconds < now + 0.11) {
     const at = startTime + next * beatSeconds;
-    if ($('metronome').checked && at >= now && at <= startTime + session.notes.at(-1).time + beatSeconds) tone(next % 4 === 0 ? 1900 : 1450, at, 0.035, next % 4 === 0 ? 0.11 : 0.065, 'sine');
+    if ($('metronome').checked && at >= now && at < startTime + session.endTime) tone(measureAt(session,next).boundary ? 1900 : 1450, at, 0.035, measureAt(session,next).boundary ? 0.11 : 0.065, 'sine');
     lastScheduledBeat = next++;
   }
 }
@@ -383,11 +464,12 @@ $('restart-button').onclick = restartSession;
 function syncPracticeInstructions() {
   $('tablature').setAttribute('aria-label', previewing ? 'Tablatura animada: ouça as notas de violão quando chegarem à linha clara. Prévia sem microfone ou avaliação.' : 'Tablatura animada: seis linhas da corda fina para a grossa. Toque a casa indicada quando a nota alcançar a linha de toque.');
   $('instruction-title').textContent = previewing ? 'Ouça e acompanhe a tablatura' : 'Toque no momento certo';
+  const guide=document.querySelector('.tab-guide li:last-child');if(guide)guide.textContent='Os números embaixo contam '+(selected.beatsPerBar??4)+' pulsos por compasso. Na anacruse, a melodia começa antes do primeiro compasso completo.';
   const idle = $('tab-idle');
   const title = idle.querySelector?.('strong'), help = idle.querySelector?.('small');
   const permission = idle.querySelector?.('.mic-note');
   if (title) title.textContent = previewing ? 'Ouça o exercício.' : 'Encontre seu ritmo.';
-  if (help) help.textContent = previewing ? 'Clique em Ouvir prévia. Depois de quatro pulsos, as notas soam ao chegar à linha clara.' : 'Use o botão Iniciar acima. Depois de quatro pulsos de preparação, as notas chegam até a linha de toque.';
+  if (help) help.textContent = previewing ? 'Clique em Ouvir prévia. Depois da contagem de preparação, as notas soam ao chegar à linha clara.' : 'Use o botão Iniciar acima. Depois da contagem de preparação, as notas chegam até a linha de toque.';
   if (permission) permission.hidden = previewing || exploring;
 }
 function installPreviewControl() {
@@ -449,7 +531,7 @@ function submitNote(midi, time, cents) {
   updateScore();
   if (missed.length) { setFeedback('Passou', missing, 'miss'); flash = { at: elapsed(), kind: 'miss' }; }
   if (!result) {
-    if (time < 4 * session.beatSeconds) return;
+    if (time < session.countInBeats * session.beatSeconds) return;
     const nearest = session.notes.filter(n => !n.result).sort((a,b)=>Math.abs(a.time-time)-Math.abs(b.time-time))[0];
     if (nearest && Math.abs(nearest.time-time) < 0.32 && (nearest.midi !== midi || Math.abs(cents)>45)) {
       setFeedback(nearest.midi !== midi ? 'Confira a nota' : 'Confira a afinação', `Ouvi ${noteFor(frequencyFor(midi)).name}${noteFor(frequencyFor(midi)).octave} · alvo ${noteFor(frequencyFor(nearest.midi)).name}${noteFor(frequencyFor(nearest.midi)).octave}, corda ${nearest.string+1}, casa ${nearest.fret}${missing ? ' · '+missing : ''}`, 'miss');
@@ -480,8 +562,8 @@ function tick() {
   else updateScore();
   const missed = consumeMisses(session);
   if (missed.length) { setFeedback('Passou', 'Siga para a próxima nota.', 'miss'); flash = { at: time, kind: 'miss' }; updateScore(); }
-  if (time < 4 * session.beatSeconds) {
-    const count = Math.max(1, 4 - Math.floor(Math.max(0,time) / session.beatSeconds));
+  if (time < session.countInBeats * session.beatSeconds) {
+    const count = Math.max(1, session.countInBeats - Math.floor(Math.max(0,time) / session.beatSeconds));
     setFeedback(String(count), 'Prepare-se · conte os pulsos');
   } else if (previewing) {
     const note = nextUnplayed(time);
@@ -490,7 +572,7 @@ function tick() {
     const next = nextUnplayed(time);
     if (next) setFeedback('Siga o pulso', `${noteFor(frequencyFor(next.midi)).name} · corda ${next.string+1}, casa ${next.fret}`);
     flash = null;
-  } else if (!flash && time < 4 * session.beatSeconds + 0.06) setFeedback(previewing ? 'Ouça o pulso' : 'Vamos lá!', previewing ? 'Acompanhe as notas na linha iluminada.' : 'Toque na linha iluminada');
+  } else if (!flash && time < session.countInBeats * session.beatSeconds + 0.06) setFeedback(previewing ? 'Ouça o pulso' : 'Vamos lá!', previewing ? 'Acompanhe as notas na linha iluminada.' : 'Toque na linha iluminada');
   const next = nextUnplayed(time);
   const key = next ? `${next.string}-${next.fret}-${next.beat}` : '';
   if (key !== lastTargetKey) {
@@ -498,7 +580,7 @@ function tick() {
     $('accessible-target').textContent = next ? `Próxima: corda ${next.string+1}, casa ${next.fret}, ${noteFor(frequencyFor(next.midi)).name}` : '';
   }
   drawTab();
-  if (time > session.notes.at(-1).time + session.beatSeconds + 0.4) { finishSession(); return; }
+  if (time > session.endTime + 0.4) { finishSession(); return; }
   raf = requestAnimationFrame(tick);
 }
 
@@ -520,11 +602,11 @@ function drawTab() {
   ctx.save();ctx.beginPath();ctx.rect(48,0,w-48,h);ctx.clip();
   const first=Math.floor(time/beatSeconds)-2,last=Math.ceil(time/beatSeconds+(w-strike)/beatWidth)+1;
   for(let beat=Math.max(0,first);beat<=last;beat++){
-    const x=at(beat*beatSeconds),measure=beat%4===0;
+    const x=at(beat*beatSeconds),measure=measureAt(preview,beat).boundary;
     ctx.strokeStyle=measure?'#c5ceca70':'#9facaa40';ctx.lineWidth=measure?2:1;
     ctx.beginPath();ctx.moveTo(x,top-20);ctx.lineTo(x,lane(5)+17);ctx.stroke();
-    if(measure&&(x+6>strike+54||x+130<strike-54)){ctx.fillStyle='#aebdb5';ctx.font='12px Segoe UI';ctx.textAlign='left';ctx.fillText(beat<4?'PREPARAÇÃO':`COMPASSO ${Math.floor((beat-4)/4)+1}`,x+6,16);}
-    ctx.fillStyle='#c8d1ca';ctx.font='600 14px Segoe UI';ctx.textAlign='center';ctx.fillText(String(beat%4+1),x,h-29);
+    if(measure&&(x+6>strike+54||x+130<strike-54)){ctx.fillStyle='#aebdb5';ctx.font='12px Segoe UI';ctx.textAlign='left';ctx.fillText(beat<preview.countInBeats?'PREPARAÇÃO':`COMPASSO ${measureAt(preview,beat).number}`,x+6,16);}
+    ctx.fillStyle='#c8d1ca';ctx.font='600 14px Segoe UI';ctx.textAlign='center';ctx.fillText(String(measureAt(preview,beat).pulse),x,h-29);
     const syllables=settings.subdivisions===4?['ta','ka','di','mi']:settings.subdivisions===2?['ta','di']:['ta'];
     for(let sub=0;sub<settings.subdivisions;sub++){
       const sx=at((beat+sub/settings.subdivisions)*beatSeconds);
@@ -585,7 +667,7 @@ window.addEventListener('resize', () => { if(!running) drawTab(); });
 function finishSession() {
   const completed = session, wasExploring = exploring, wasPreview = previewing, speed = Number($('speed').value);
   completed.finished = true;
-  const seconds = Math.max(0, elapsed() - 4*completed.beatSeconds);
+  const seconds = Math.max(0, elapsed() - completed.countInBeats*completed.beatSeconds);
   stopSession(); stopMic();
   const accuracy = Math.round(completed.hits / completed.notes.length * 100);
   const xp = wasExploring || wasPreview ? 0 : Math.round(completed.score / 10);
@@ -594,22 +676,23 @@ function finishSession() {
     progress.drills[selected.id]=mergeDrillProgress(saved,{score:completed.score,accuracy,plays:(saved?.plays||0)+1,speed});
     progress.seconds+=seconds; progress.xp+=xp;
     if(!progress.dates.includes(localDate()))progress.dates.push(localDate());
-    persist();renderProgress();
+    persist();renderProgress();renderSongs();
   }
   $('play-button').disabled=false;$('play-button').textContent=wasPreview?'▶ Ouvir novamente':exploring?'▶ Explorar novamente':'▶ Praticar novamente';
   $('pause-button').disabled=true;
   const title=wasExploring?'Você encontrou o caminho.':accuracy>=80?'O treino está dando som.':'Cada tentativa é um passo.';
-  $('result-content').innerHTML=`<div class="result-icon">${accuracy>=80?'✦':'♫'}</div><p class="eyebrow">${wasExploring?'EXPLORAÇÃO CONCLUÍDA':'DRILL CONCLUÍDO'}</p><h2>${title}</h2><p>${selected.title}</p><div class="result-score">${fmt(completed.score)} <small>pontos</small></div><div class="result-stats"><div><strong>${accuracy}%</strong><small>notas acertadas</small></div><div><strong>${completed.perfect}</strong><small>perfeitos</small></div><div><strong>${completed.bestCombo}×</strong><small>melhor combo</small></div><div><strong>${Math.round(speed*100)}%</strong><small>velocidade</small></div></div><div class="result-detail">${wasExploring?'Modo de exploração: nenhum XP ou progresso foi salvo.':`+${xp} XP · ${accuracy>=80?'Drill marcado como concluído.':'Tente reduzir a velocidade e repetir.'}`}</div>`;
+  $('result-content').innerHTML=`<div class="result-icon">${accuracy>=80?'✦':'♫'}</div><p class="eyebrow">${wasExploring?'EXPLORAÇÃO CONCLUÍDA':selected.kind==='song'?'ARRANJO CONCLUÍDO':'DRILL CONCLUÍDO'}</p><h2>${title}</h2><p>${selected.title}</p><div class="result-score">${fmt(completed.score)} <small>pontos</small></div><div class="result-stats"><div><strong>${accuracy}%</strong><small>notas acertadas</small></div><div><strong>${completed.perfect}</strong><small>perfeitos</small></div><div><strong>${completed.bestCombo}×</strong><small>melhor combo</small></div><div><strong>${Math.round(speed*100)}%</strong><small>velocidade</small></div></div><div class="result-detail">${wasExploring?'Modo de exploração: nenhum XP ou progresso foi salvo.':`+${xp} XP · ${accuracy>=80?'Drill marcado como concluído.':'Tente reduzir a velocidade e repetir.'}`}</div>`;
   if (wasPreview) $('result-content').innerHTML = '<div class="result-icon">♫</div><p class="eyebrow">PRÉVIA CONCLUÍDA</p><h2>Agora você conhece o som.</h2><p>' + selected.title + '</p><p class="result-detail">' + completed.notes.length + ' notas · ' + Math.round(speed * 100) + '% da velocidade. Nenhum microfone, ponto ou XP foi usado. Desligue Ouvir notas (prévia) para praticar.</p>';
-  $('result-next').disabled=DRILLS.indexOf(selected)===DRILLS.length-1;
+  $('result-next').disabled=activitySequence().indexOf(selected)===activitySequence().length-1;
   if($('loop').checked) {
     toast(wasPreview?'Prévia repetindo em 2 segundos.':wasExploring?'Exploração repetindo em 2 segundos.':'Resultado salvo. Repetindo em 2 segundos.');
     nextLoop=setTimeout(()=>{session=null;startSession();},2000);
   } else $('result-dialog').showModal();
 }
 $('result-retry').onclick=()=>{$('result-dialog').close();restartSession();};
-$('result-next').onclick=()=>{$('result-dialog').close();openDrill(DRILLS[Math.min(DRILLS.length-1,DRILLS.indexOf(selected)+1)]);};
-$('result-close').onclick=()=>{$('result-dialog').close();showView('learn');};
+$('result-next').onclick=()=>{$('result-dialog').close();const sequence=activitySequence();openDrill(sequence[Math.min(sequence.length-1,sequence.indexOf(selected)+1)]);};
+$('result-close').onclick=()=>{$('result-dialog').close();showView(selected.kind==='song'?'songs':'learn');};
+function activitySequence(){return selected.kind==='song'?ARRANGEMENTS.filter(item=>item.songId===selected.songId):DRILLS;}
 $('result-dialog').addEventListener('cancel',()=>{ $('play-button').disabled=false; });
 
 // Tuner uses the same monophonic detector and never saves learning progress.
@@ -687,7 +770,7 @@ $('import-progress').onchange=async event=>{
   const file=event.target.files[0];if(!file)return;
   try{
     if(file.size>1024*1024)throw new Error('Use um arquivo de até 1 MB.');
-    const imported=sanitizeProgress(JSON.parse(await file.text()));
+    const imported=sanitizeProgress(JSON.parse(await file.text()),ACTIVITIES);
     // Merge best records; importing the same backup twice cannot inflate XP.
     for(const [id,item]of Object.entries(imported.drills)){
       const saved=progress.drills[id];
@@ -695,12 +778,12 @@ $('import-progress').onchange=async event=>{
     }
     progress.seconds=Math.max(progress.seconds,imported.seconds);progress.xp=Math.max(progress.xp,imported.xp);
     progress.dates=[...new Set([...progress.dates,...imported.dates])].sort().slice(-366);
-    persist();renderProgress();toast('Progresso importado. Seus melhores resultados foram preservados.');
+    persist();renderProgress();renderSongs();toast('Progresso importado. Seus melhores resultados foram preservados.');
   }catch(error){toast(`Não foi possível importar: ${error.message}`);}finally{event.target.value='';}
 };
 $('reset-progress').onclick=()=>{$('reset-dialog').returnValue='cancel';$('reset-dialog').showModal();};
-$('reset-dialog').addEventListener('close',()=>{if($('reset-dialog').returnValue==='confirm'){progress=emptyProgress();persist();renderProgress();toast('Progresso apagado deste navegador.');}});
+$('reset-dialog').addEventListener('close',()=>{if($('reset-dialog').returnValue==='confirm'){progress=emptyProgress();persist();renderProgress();renderSongs();toast('Progresso apagado deste navegador.');}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)pauseSession();else {cancelSessionStart();clearTimeout(nextLoop);nextLoop=null;stopMic();}}});
 window.addEventListener('pagehide',()=>{stopSession();stopMic();});
-renderProgress();renderTunerStrings();installVisualOptions();installPreviewControl();
+renderProgress();renderSongs();renderTunerStrings();installVisualOptions();installPreviewControl();
 if(!storageOK)setTimeout(()=>toast('Não foi possível ler o armazenamento local. Exporte o progresso para guardar seus resultados.'),500);

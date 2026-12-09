@@ -17,6 +17,7 @@ class Element {
     this.classList={add(){},remove(){},toggle(){}};
   }
   append(...items){this.children.push(...items);}
+  insertBefore(item,reference){const index=this.children.indexOf(reference);this.children.splice(index<0?this.children.length:index,0,item);}
   replaceChildren(...items){this.children=[...items];this.textContent=items.map(x=>typeof x==='string'?x:x.textContent||'').join('');}
   addEventListener(name,callback){this.listeners[name]=callback;}
   setAttribute(name,value){this.attributes[name]=value;}
@@ -55,14 +56,14 @@ export function fakeContext(options={}) {
 export function startApp(protocol='file:',options={}) {
   const elements=new Map([...page.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element(m[1])]));
   const navigation=['learn','tuner','progress','about'].map(name=>{const element=new Element();element.dataset.view=name;return element;});
-  const toolbar=new Element(),created=[];
+  const toolbar=new Element(),created=[],menu=new Element();menu.children=navigation;
   const errors=[],events={},intervals=new Map(),timeouts=new Map(),frames=new Map();
   let nextId=0;
   const context=options.context||fakeContext(),requests=[];
   const document={documentElement:{dataset:{}},hidden:false,
     getElementById:id=>elements.get(id)||created.find(el=>el.id===id),createElement:()=>{const el=new Element();created.push(el);return el;},createTextNode:text=>text,
-    querySelector:selector=>selector==='.practice-toolbar'?toolbar:selector==='.brand'?new Element():selector==='dialog[open]'?[...elements.values()].find(el=>el.open)||null:null,
-    querySelectorAll:selector=>selector==='[data-view]'||selector==='.nav-button'?navigation:selector==='.view'?[...elements.values()].filter(el=>el.id.startsWith('view-')):[],
+    querySelector:selector=>selector==='.sidebar nav'?menu:selector==='.practice-toolbar'?toolbar:selector==='.brand'?new Element():selector==='dialog[open]'?[...elements.values()].find(el=>el.open)||null:null,
+    querySelectorAll:selector=>selector==='[data-view]'||selector==='.nav-button'?navigation:selector==='.view'?[...new Set([...elements.values(),...created])].filter(el=>el.id.startsWith('view-')):[],
     addEventListener:(name,fn)=>events[name]=fn};
   const sandbox={document,location:{protocol},window:{addEventListener(){},scrollTo(){}},matchMedia:()=>({matches:false}),
     atob:value=>Buffer.from(value,'base64').toString('binary'),
