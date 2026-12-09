@@ -1,0 +1,35 @@
+# Arquitetura
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| src/index.html | Modelo de interface e IDs do controlador |
+| src/style.css e src/icon.svg | Apresentação e ícone original |
+| src/music.mjs | Notas, drills, YIN, ataques, julgamento e validação de progresso |
+| src/app.mjs | Sessão, captura, metrônomo, canvas, eventos e armazenamento |
+| scripts/build.mjs | HTMLs completos em dist/ |
+| scripts/server.mjs | HTTP em loopback, sem receber áudio |
+| tests/ | Detector, julgamento, captura simulada, boot e HTTP |
+
+O controlador ainda reúne áudio e interface. A migração organiza caminhos sem refatorar seu comportamento. Separá-lo em adaptadores menores é uma tarefa futura.
+
+## Build e distribuição
+
+O build lê src/ usando caminhos relativos ao próprio script e normaliza quebras de linha. Junta os dois módulos próprios, retira exports nomeados e o único import conhecido, e verifica o JavaScript com node:vm. Imports adicionais exigem atualizar o empacotador e seus testes.
+
+CSS, script e ícone são embutidos em dist/index.html e dist/Corda Livre.html, com conteúdos idênticos. O resultado não depende de carregar módulos por file://. O servidor autoriza o script incorporado pelo hash CSP exato.
+
+## Áudio e relógio
+
+Web Audio solicita entrada mono sem cancelamento de eco, supressão de ruído ou ganho automático. Um AnalyserNode fornece 4096 amostras; a análise ocorre aproximadamente a cada 35 ms. YIN estima uma fundamental. AttackTracker preserva o instante de subida da amplitude e espera a nova altura se estabilizar para emitir o ataque.
+
+AudioContext.currentTime é o relógio da sessão. O metrônomo agenda sons com antecedência, e requestAnimationFrame desenha a tablatura no mesmo eixo. Há quatro pulsos de preparação. A velocidade altera o intervalo dos pulsos, sem mudar a afinação sintetizada. Uma tolerância permite receber ataques atrasados pelo processamento antes de expirar notas.
+
+Compensação adicional é subtraída do instante detectado. Pausar libera o microfone; retomar readquire a entrada. A captura não é conectada aos alto-falantes. O algoritmo avalia somente notas isoladas.
+
+## Persistência e rede
+
+localStorage: cordalivre.progress.v1 e cordalivre.settings.v1. Áudio não é persistido. Backups JSON são validados; IDs desconhecidos são descartados e números limitados. Importação combina melhores resultados sem somar novamente totais de um backup.
+
+Arquivo local, navegador ou porta diferentes podem ter armazenamento distinto. Progresso não fica na pasta do código. Não há login, banco de dados ou telemetria.
+
+O servidor aceita GET/HEAD somente dos HTMLs conhecidos. Fontes e documentação não são servidos. Hosts inesperados e métodos de escrita são recusados. A escuta é limitada a 127.0.0.1.

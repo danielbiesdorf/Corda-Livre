@@ -1,0 +1,40 @@
+# Contrato de integração: v1
+
+Comunique mudanças de IDs, dados ou comportamento antes de integrar alterações dependentes nas duas branches. A migração preserva o formato de progresso v1.
+
+## Interface e build
+
+- Editar src/, nunca dist/.
+- Preservar no modelo os marcadores ./style.css, ./icon.svg e `<script type="module" src="./app.mjs"></script>`: o build os substitui por conteúdo incorporado.
+- IDs usados por src/app.mjs só podem ser removidos/renomeados junto à adaptação do controlador e teste na mesma integração.
+- Fluxos mínimos: continue-button abre view-practice; data-view=tuner abre view-tuner; settings-open abre settings-dialog.
+- Telas: view-learn, view-practice, view-tuner, view-progress e view-about. Visibilidade por hidden; navegação por data-view e aria-current.
+- Transporte: play-button, pause-button, restart-button, speed, loop, metronome, demo-button, tablature.
+- Afinador: tuner-mic, tuner-note, tuner-frequency, tuner-needle, tuner-feedback, tuner-strings.
+- Configurações: latency, latency-value, sensitivity.
+- Boot bem-sucedido define document.documentElement.dataset.appReady='true', oculta boot-status e indica abertura local por file-mode. Falhas de boot devem ficar visíveis.
+
+## Música e tempo
+
+- Cordas em ordem de tablatura: MIDI [64,59,55,50,45,40], fina para grossa. Lá4 = 440 Hz; alturas são de som real.
+- Drill: id estável, title, subtitle, chapter (índice), bpm, tip, notes e beats. Nota: string (0..5), fret inteiro não negativo, midi e beat. beat pode ser fracionário; os instantes crescem.
+- createSession(drill,speed) gera uma sessão independente, em segundos, com quatro pulsos de preparação e resultados nulos. Não altera DRILLS.
+- detectPitch(samples,sampleRate,noiseFloor) retorna null ou midi, cents, name, octave, frequency, confidence e rms.
+- AttackTracker.update(rms,pitch,time,floor) retorna null ou instante de ataque em segundos no relógio recebido.
+- judge(session,midi,time,cents) retorna null ou rating, delta, points e note. Ratings: perfect, early, late; expiração: miss. Uma nota pontua somente uma vez.
+- Altura: oitava correta, até 45 cents. Janela: min(300 ms,44% do pulso); perfeito: min(90 ms,18% do pulso). Mudanças exigem testes de subdivisão e documentação.
+- Pontos: 100 perfeito, 60 cedo/tarde; bônus a cada 5 acertos, até 50 por nota. Miss zera combo. XP = round(score/10). Conclusão: 80% em qualquer velocidade.
+- Exploração por teclado é simulação identificada e não salva XP/progresso.
+
+## Persistência
+
+- Chaves: cordalivre.progress.v1 e cordalivre.settings.v1. Não trocar ou limpar silenciosamente.
+- Backup: version=1, drills por ID, dates locais, seconds e xp. Cada drill: score, accuracy, plays e speed.
+- sanitizeProgress valida importação. Importar o mesmo backup duas vezes não duplica XP.
+- Nova versão do formato exige migração e testes com backups anteriores. Arquivos da aplicação não contêm o progresso do navegador.
+
+## Aceite mínimo
+
+Build em checkout limpo sem dependências; HTMLs sem recursos externos; testes de áudio/julgamento/boot/CSP; cliques reais nos três fluxos mínimos e início/pausa da exploração.
+
+Validação com hardware deve identificar instrumento, entrada, navegador e condições. DOM simulado e senoides não atendem esse requisito.

@@ -1,0 +1,80 @@
+# Corda Livre
+
+Drills gratuitos e abertos de violão e guitarra para PC, com tablatura animada, feedback de nota e ritmo, pontos e velocidades diferentes. Interface em português; sem conta ou assinatura. Versão atual: **0.1.1**.
+
+O projeto é independente do Yousician. Não inclui executáveis, músicas, cursos ou outros arquivos proprietários dele.
+
+## Começar no Windows
+
+Requisitos: **Node.js 20 ou superior** e navegador de desktop atualizado. Não há dependências de npm para instalar.
+
+1. Se recebeu um ZIP, use **Extrair Tudo**. Não execute o iniciador de dentro do ZIP.
+2. Abra **INICIAR.cmd** na raiz. Ele gera os HTMLs e abre `http://localhost:3788` no navegador padrão.
+3. Mantenha a janela do servidor aberta durante o treino. Ctrl+C encerra o servidor.
+4. No afinador ou no drill, ative e permita o microfone. Use fones com fio, afinação padrão E2 A2 D3 G3 B3 E4 e toque uma nota por vez.
+
+Também é possível iniciar pelo terminal:
+
+```sh
+npm start
+```
+
+Se a porta estiver ocupada, encerre a outra sessão ou escolha outra porta:
+
+```sh
+npm start -- --port 3790
+```
+
+O progresso é associado ao navegador e ao endereço/porta. Use sempre o mesmo endereço ou exporte/importe seu progresso. Mudar a pasta do código não apaga o armazenamento do navegador.
+
+## Abrir o HTML diretamente
+
+Execute `npm run build` e abra **dist/Corda Livre.html** ou **dist/index.html**. São arquivos completos com CSS, ilustração e JavaScript incorporados. Navegação e exploração pelo teclado não dependem de servidor. Para o microfone, prefira localhost; permissões de arquivos locais variam entre navegadores.
+
+`src/index.html` é um modelo de desenvolvimento, não o aplicativo pronto. `dist/` é gerado e não entra no Git; quem clonar o repositório deve usar `INICIAR.cmd` ou `npm start`.
+
+## Recursos
+
+- Dez drills originais em quatro etapas: cordas soltas, digitação, troca de cordas, escala, colcheias, pausas e arpejo.
+- Tablatura em seis linhas, com a corda fina em cima. Número = casa; zero = corda solta.
+- Detector monofônico YIN e estimativa de ataque. Feedback: perfeito, cedo, tarde, passou e nota/afinação a conferir.
+- Pontos, combo, XP e melhores resultados por drill.
+- Velocidade de 50% a 150%, metrônomo, pausa, reinício e repetição.
+- Afinador automático ou por corda, com referências sintetizadas.
+- Exploração por Espaço/botão sem salvar XP ou progresso.
+- Progresso local e backup JSON. Importar o mesmo backup não duplica o XP.
+
+Alterar a velocidade durante uma pausa reinicia o drill no novo andamento. Todos os drills ficam acessíveis; a trilha não impõe bloqueios.
+
+## Desenvolver
+
+```sh
+npm run build
+npm test
+npm start
+```
+
+`npm test` e `npm start` geram os HTMLs antes de executar. O build usa caminhos relativos ao próprio script e pode ser chamado de outra pasta. Não edite `dist/`: a próxima geração substitui seu conteúdo.
+
+```text
+src/             fontes de interface, áudio, detector e drills
+scripts/         build e servidor local
+tests/           testes com node:test
+docs/            arquitetura, contrato, backlog e validação
+dist/            HTMLs completos gerados e ignorados pelo Git
+INICIAR.cmd      iniciador portátil do Windows
+```
+
+Veja [CONTRIBUTING](CONTRIBUTING.md), [arquitetura](docs/architecture.md), [limitações](docs/limitations.md), [backlog](docs/backlog.md) e [validação](docs/validation.md).
+
+## Codex e Claude
+
+A divisão de arquivos, as branches e a revisão cruzada estão em [colaboração](docs/collaboration.md). O [contrato de integração](docs/integration-contract.md) define os IDs e dados que precisam ser preservados. As instruções copiáveis estão em [prompts](docs/prompts.md).
+
+## Privacidade e licença
+
+O áudio é analisado em memória no navegador. Não há gravação ou envio de áudio. O servidor só entrega HTML e escuta em 127.0.0.1. Pausar, trocar de tela, ocultar a aba ou concluir a sessão libera o microfone.
+
+Testes com ondas sintetizadas e DOM simulado não certificam precisão em um instrumento, microfone, interface ou driver real. Consulte o registro de validação.
+
+Licença **MIT**, preservada em [LICENSE](LICENSE). Código, drills e SVG originais. Nenhuma biblioteca de terceiros incorporada até esta versão. Futuras dependências devem registrar origem, versão e licença. A preparação do repositório não cria remoto nem publica o projeto.
