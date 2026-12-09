@@ -10,6 +10,7 @@ export function noteFor(frequency) {
   return { midi, cents: 100 * (exact - midi), name: NOTE_NAMES[(midi % 12 + 12) % 12], octave: Math.floor(midi / 12) - 1, frequency };
 }
 
+const MIXTURE_DIP = 0.3;
 // YIN difference function with cumulative mean normalization and interpolation.
 // One fundamental at a time; no claim of polyphonic/chord recognition.
 export function detectPitch(samples, sampleRate, noiseFloor = 0.008) {
@@ -20,7 +21,9 @@ export function detectPitch(samples, sampleRate, noiseFloor = 0.008) {
   if (rms < noiseFloor) return null;
   const maxTau = Math.min(Math.floor(sampleRate / 65), Math.floor(samples.length / 2) - 1);
   const minTau = Math.max(2, Math.floor(sampleRate / 1100));
-  const size = Math.min(1536, samples.length - maxTau);
+  // About 32-35 ms of integration at any rate: 1536 samples at 44.1/48 kHz (unchanged),
+  // fewer at low rates so the window does not reach far into the previous note.
+  const size = Math.min(1536, Math.ceil(sampleRate * 0.035), samples.length - maxTau);
   const offset = samples.length - size - maxTau;
   const diff = new Float32Array(maxTau + 1);
   let sum = 0;
@@ -39,11 +42,24 @@ export function detectPitch(samples, sampleRate, noiseFloor = 0.008) {
     if (diff[tau] < 0.14) {
       while (tau + 1 < maxTau && diff[tau + 1] < diff[tau]) tau++;
       if (diff[tau] > 0.2) return null;
+      // Two strings sounding together (a new note over a ringing one) are
+      // periodic at a common subharmonic, e.g. B3+E4 at E2. If a sub-multiple of
+      // the period also has a clear dip, prefer the strongest one. Single notes
+      // keep these dips above ~0.45 even with a weak fundamental.
+      let mixture = null;
+      for (let m = 2; m <= 6; m++) {
+        const center = tau / m;
+        for (let t = Math.max(minTau, Math.floor(center) - 2); t <= Math.min(maxTau - 1, Math.ceil(center) + 2); t++) {
+          if (diff[t] < MIXTURE_DIP && diff[t] <= diff[t - 1] && diff[t] <= diff[t + 1] && (!mixture || diff[t] < diff[mixture])) mixture = t;
+        }
+      }
+      if (mixture) tau = mixture;
       const left = diff[tau - 1], center = diff[tau], right = diff[tau + 1];
       const denom = 2 * (2 * center - right - left);
       const refined = tau + (Math.abs(denom) > 1e-10 ? (right - left) / denom : 0);
       const frequency = sampleRate / refined;
-      return { ...noteFor(frequency), confidence: 1 - diff[tau], rms };
+      // span: seconds of the most recent audio that influenced this estimate.
+      return { ...noteFor(frequency), confidence: 1 - diff[tau], rms, span: (size + maxTau) / sampleRate };
     }
     tau++;
   }
@@ -175,27 +191,132 @@ export function consumeMisses(session) {
   return session.pendingMisses.splice(0);
 }
 
+// Attack (onset) detection. See docs/fast-attacks.md.
+// Shared limits in seconds. minGap is the shortest accepted interval between
+// estimated onsets (about 16th notes at 200 BPM); it is measured between onset
+// estimates, never from the moment an attack was reported.
+export const ATTACK_LIMITS = { minGap: 0.07, pendingLife: 0.12, settle: 1.2, bufferSettle: 1.5, quiet: 0.12, window: 0.012, block: 0.002, onsetRatio: 1.4, sustainRatio: 1.3 };
+
+// Finds note onsets inside an analysis buffer whose last sample is at endTime.
+// Uses first-difference energy (emphasizes the attack transient and is less
+// sensitive to the phase of low notes than a short RMS) in ~12 ms windows. A
+// pluck renews the fast-decaying upper partials, so that energy stays high after
+// the transient; a click on a sustained note does not and is rejected. Onsets
+// too close to the end of the buffer to be confirmed are skipped; the next frame
+// sees them again.
+// history (optional array, owned by the caller) keeps window energies from
+// earlier frames, so onsets near the start of this buffer still get a full
+// reference. findOnsets appends this buffer's windows and prunes old ones.
+export function findOnsets(samples, sampleRate, endTime, fromTime = -Infinity, floor = 0.008, history = null) {
+  if (!samples || !(sampleRate > 0)) return [];
+  const B = Math.max(8, Math.round(sampleRate * ATTACK_LIMITS.block));
+  const blocks = Math.floor((samples.length - 1) / B), first = samples.length - blocks * B;
+  const W = Math.max(2, Math.round(ATTACK_LIMITS.window * sampleRate / B));
+  if (blocks < 3 * W) return [];
+  const hf = new Float64Array(blocks + 1), raw = new Float64Array(blocks + 1); // prefix sums
+  for (let b = 0; b < blocks; b++) {
+    let h = 0, r = 0;
+    for (let i = first + b * B, stop = i + B; i < stop; i++) { const x = samples[i], d = x - samples[i - 1]; h += d * d; r += x * x; }
+    hf[b + 1] = hf[b] + h; raw[b + 1] = raw[b] + r;
+  }
+  const blockStart = b => endTime - (samples.length - (first + b * B)) / sampleRate;
+  const span = (prefix, a, b) => prefix[b] - prefix[a];
+  const floorEnergy = floor * floor * W * B, found = [];
+  let best = null;
+  const flush = () => { if (best) found.push(best); best = null; };
+  // Window [k-W,k) against the loudest of up to three preceding windows, so the
+  // beating of two close pitches (e.g. a semitone, ~20 Hz) is not an onset.
+  const windowSeconds = W * B / sampleRate, reach = 3 * windowSeconds;
+  const earlier = history ? history.filter(h => h.time > blockStart(0) - reach - windowSeconds && h.time <= blockStart(W) + 1e-9) : [];
+  for (let k = 2 * W; k <= blocks; k++) {
+    const post = span(hf, k - W, k), postStart = blockStart(k - W);
+    let pre = 0;
+    for (let r = 1; r <= 3 && k - (r + 1) * W >= 0; r++) pre = Math.max(pre, span(hf, k - (r + 1) * W, k - r * W));
+    for (const h of earlier) if (h.time <= postStart + 1e-9 && h.time >= postStart - reach) pre = Math.max(pre, h.energy);
+    const ratio = post / (pre + 1e-12), reference = span(hf, k - 2 * W, k - W) / W;
+    if (ratio < ATTACK_LIMITS.onsetRatio || span(raw, k - W, k) < floorEnergy) { flush(); continue; }
+    if (!best || ratio > best.ratio) {
+      let j = k - W;
+      for (let b = Math.max(k - 2 * W, k - W - 2); b < k; b++) if (hf[b + 1] - hf[b] > ATTACK_LIMITS.onsetRatio * reference) { j = b; break; }
+      best = { ratio, j };
+    }
+  }
+  flush();
+  if (history) {
+    const last = history.length ? history[history.length - 1].time : -Infinity;
+    for (let k = W; k <= blocks; k++) if (blockStart(k) > last + 1e-9) history.push({ time: blockStart(k), energy: span(hf, k - W, k) });
+    while (history.length && history[0].time < endTime - 0.25) history.shift();
+  }
+  const onsets = [];
+  for (const { ratio, j } of found) {
+    const time = blockStart(j);
+    if (time <= fromTime) continue;
+    if (j + 2 + W > blocks || j - W < 0) continue; // not confirmable yet
+    const before = span(hf, j - W, j), after = span(hf, j + 2, j + 2 + W);
+    if (after < ATTACK_LIMITS.sustainRatio * before) continue;
+    onsets.push({ time, strength: ratio });
+  }
+  return onsets;
+}
+
 export class AttackTracker {
-  constructor() { this.envelope = 0; this.lastAttack = -Infinity; this.lastSignal = -Infinity; this.lastMidi = null; this.pending = null; }
-  update(rms, pitch, time, floor = 0.008) {
-    const wasQuiet = time - this.lastSignal > 0.12;
-    const rising = rms > floor && rms > this.envelope * 1.8;
-    if (rising && time - this.lastAttack > 0.16 && (this.pending === null || time - this.pending > 0.14)) this.pending = time;
-    this.envelope = this.envelope * 0.65 + rms * 0.35;
-    if (!pitch || rms < floor) return null;
-    const changed = this.lastMidi !== pitch.midi;
-    const freshAttack = this.pending !== null && time - this.pending < 0.14;
+  constructor() {
+    this.envelope = 0; this.lastOnset = -Infinity; this.lastSignal = -Infinity; this.lastFrame = null;
+    this.lastMidi = null; this.pending = null; this.pendingStrength = 0; this.candidate = null; this.previousRms = 0;
+    this.levels = []; this.levelRate = 0; // findOnsets window history (buffer mode)
+  }
+  // update(rms, pitch, time, floor[, samples, sampleRate]). Without samples it
+  // uses the frame RMS (current app wiring). With the analysis buffer it locates
+  // the onset inside the buffer, which is faster and more precise.
+  update(rms, pitch, time, floor = 0.008, samples = null, sampleRate = 0) {
+    const L = ATTACK_LIMITS, previousFrame = this.lastFrame ?? time - 0.035;
+    this.lastFrame = time;
+    const located = !!(samples && sampleRate > 0);
+    if (located) {
+      const scanFrom = Math.max(this.lastOnset + L.minGap, (this.pending ?? -Infinity) + 0.025);
+      if (this.levelRate !== sampleRate) { this.levels = []; this.levelRate = sampleRate; }
+      for (const onset of findOnsets(samples, sampleRate, time, scanFrom, floor, this.levels)) {
+        if (onset.time - this.lastOnset < L.minGap) continue;
+        // A weaker onset right after the pending one is usually beating or the
+        // decay of the same pluck; it may replace it only once that one is stale.
+        const stale = this.pending !== null && onset.time - this.pending > L.minGap;
+        if (this.pending === null || stale || onset.strength > this.pendingStrength) { this.pending = onset.time; this.pendingStrength = onset.strength; }
+      }
+    } else {
+      // Same envelope rule as before, plus a rise over the previous frame: the
+      // envelope lags at the start of a note and would accept frames 2-3 again.
+      const rising = rms > floor && rms > this.envelope * 1.8 && rms > this.previousRms * 1.25;
+      // The onset lies between the previous frame and this one: use the middle.
+      const estimate = Math.max(time - 0.04, (previousFrame + time) / 2);
+      if (rising && estimate - this.lastOnset >= L.minGap && (this.pending === null || estimate - this.pending > L.minGap)) this.pending = estimate;
+    }
+    this.envelope = this.envelope * 0.65 + rms * 0.35; this.previousRms = rms;
+    if (this.pending !== null && time - this.pending > L.pendingLife + 0.05) this.pending = null;
+    if (!pitch || rms < floor) { if (!pitch) this.candidate = null; return null; }
+    const wasQuiet = time - this.lastSignal > L.quiet;
     this.lastSignal = time;
-    this.lastMidi = pitch.midi;
-    // A new attack can arrive while the pitch window still contains the old
-    // string. Keep its timestamp, but wait two analysis frames for the new pitch.
-    if (freshAttack && time - this.pending < 0.045) return null;
-    if ((changed || wasQuiet || freshAttack) && time - this.lastAttack > 0.16) {
-      const onset = freshAttack ? this.pending - 0.008 : time - 0.035;
-      this.pending = null; this.lastAttack = time;
+    if (wasQuiet) this.lastMidi = null;
+    const span = pitch.span ?? 0.047;
+    if (this.pending !== null) {
+      // Wait until most of the pitch window lies after the onset: a new string
+      // can still contain the previous note at the start of the window.
+      if (time - this.pending < (located ? L.bufferSettle : L.settle) * span) return null;
+      const onset = this.pending;
+      this.pending = null; this.candidate = null; this.lastOnset = onset; this.lastMidi = pitch.midi;
       return onset;
     }
-    return null;
+    if (pitch.midi === this.lastMidi) { this.candidate = null; return null; }
+    // Pitch change without a detected amplitude onset (legato, soft attack):
+    // confirm on two consecutive frames; after silence one frame is enough.
+    if (!this.candidate || this.candidate.midi !== pitch.midi) this.candidate = { midi: pitch.midi, since: time, frames: 0 };
+    this.candidate.frames++;
+    if (this.candidate.frames < (this.lastMidi === null ? 1 : 2)) return null;
+    // The new pitch usually wins the window one frame after the onset.
+    const onset = this.candidate.since - span;
+    this.candidate = null; this.lastMidi = pitch.midi;
+    if (onset - this.lastOnset < L.minGap) return null; // same attack; the pitch only settled
+    this.lastOnset = onset;
+    return onset;
   }
 }
 
