@@ -10,7 +10,11 @@
     "prestart": "node scripts/build.mjs",
     "start": "node scripts/server.mjs",
     "pretest": "node scripts/build.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "import:musicxml": "node scripts/import-musicxml.mjs",
+    "samples:sync": "node scripts/sync-steel-samples.mjs"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

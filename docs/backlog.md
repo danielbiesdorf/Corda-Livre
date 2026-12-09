@@ -27,4 +27,15 @@ Esta lista não autoriza execução automática de todos os itens. Não há remo
 
 ## Repertório nesta branch
 
-Implementado: menu Músicas, três obras/seis arranjos, níveis, busca/filtro, estrelas/recordes e notas com duração/pausas explícitas; documentos docs/music-sources.md e docs/repertoire-contract.md. Próximos passos: revisão musical por professor/usuário, legibilidade dos níveis e matriz de áudio real. Ampliar catálogo com arranjos autorizados após essa revisão. Acordes simultâneos dependem de novo motor/contrato; baixos alternados atuais não os substituem na avaliação.
+Implementado: menu Músicas, três obras/sete arranjos, níveis, busca/filtro, estrelas/recordes e notas com duração/pausas explícitas; documentos docs/music-sources.md e docs/repertoire-contract.md. Próximos passos: revisão musical por professor/usuário, legibilidade dos níveis e matriz de áudio real. Ampliar catálogo com arranjos autorizados após essa revisão. Acordes simultâneos dependem de novo motor/contrato; baixos alternados atuais não os substituem na avaliação.
+
+
+## Após Für Elise completa e importador
+
+P0: revisão independente do diff desde b4c47af, pelo roteiro docs/import-review-handoff.md; teste do usuário com violão e avaliação musical/digitação. O importador não equivale a revisão de professor.
+
+P1: loop por compassos/trecho e navegação em peças longas; comparação por escuta dos registros adaptados; exibir fontes/créditos por arranjo. Prévia, pausa e velocidades já funcionam na versão completa.
+
+P2: ampliar a coleção com arquivos individualmente autorizados e revisados; expandir suporte MusicXML por casos reais (mudanças de andamento/compasso, vozes e ornamentação), sem converter silenciosamente o que não é representável. Importador em lote inicial já existe; integrações Cifra Club/Ultimate Guitar e acordes simultâneos continuam pendentes de contrato e direitos.
+
+P0 adicional: adaptar e validar o reconhecimento de ataques rápidos antes de prometer avaliação de peças a qualquer velocidade. O bloqueio atual de 160 ms limita 67 intervalos da Für Elise completa a 100%; 50%/65% é a orientação de prática atual. Revisar falsos ataques, notas repetidas, mudança de altura e janela de julgamento com a subdivisão antes de reduzir o bloqueio.

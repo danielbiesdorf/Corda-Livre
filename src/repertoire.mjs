@@ -1,4 +1,5 @@
 import { DRILLS, STRINGS } from './music.mjs';
+import { IMPORTED_SONGS, IMPORTED_ARRANGEMENTS } from './imported-repertoire.mjs';
 
 // Public-domain melodies, newly mapped to standard-tuned guitar by Corda Livre.
 // Durations and gaps are authored explicitly, not inferred from the next attack.
@@ -58,7 +59,7 @@ function arrangement(id,songId,name,level,bpm,melody,extra={}) {
 }
 export const SONGS = [
   {id:'estrelinha',title:'Brilha, Brilha, Estrelinha',composer:'Tradicional',aliases:'twinkle twinkle little star ah vous dirai je maman',theme:'stars',symbol:'✧',description:'A melodia inteira, em Dó maior. Notas longas fecham cada frase.',source:'https://www.pianoscales.org/pdf/Twinkle%20Twinkle%20Little%20Star.pdf'},
-  {id:'fur-elise',title:'Für Elise',composer:'Ludwig van Beethoven',aliases:'fur elisa para elisa beethoven',theme:'elise',symbol:'♮',description:'Do motivo famoso ao tema inicial. Melodia uma oitava abaixo do piano.',source:'https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931'},
+  {id:'fur-elise',title:'Für Elise',composer:'Ludwig van Beethoven',aliases:'fur elisa para elisa beethoven',theme:'elise',symbol:'♮',description:'Motivo, tema inicial e forma completa, em versões de melodia adaptadas ao violão.',source:'https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931'},
   {id:'alegria',title:'Ode à Alegria',composer:'Ludwig van Beethoven',aliases:'hino alegria ode to joy beethoven nona sinfonia',theme:'joy',symbol:'♫',description:'O tema inicial em Dó maior, com o ritmo longo–curto no fim das frases.',source:'https://noctavepiano.com/en/sheet-music/beethoven-hymne-a-la-joie/'}
 ];
 export const ARRANGEMENTS = [
@@ -69,10 +70,12 @@ export const ARRANGEMENTS = [
   arrangement('song-alegria-melodia','alegria','Tema · melodia',1,80,joy,{tip:'No fim das frases, a nota pontuada vale um pulso e meio; a seguinte vale meio. Não transforme as duas em notas iguais.'}),
   arrangement('song-alegria-baixos','alegria','Tema e baixos alternados',3,68,alternatingBass(joy,[48,43,48,43,48,43,48,48]),{tip:'Toque o tema e os baixos separadamente. O baixo entra perto do fim da nota de melodia; abafe antes de mudar de corda.'})
 ];
+for(const song of IMPORTED_SONGS)if(!SONGS.some(item=>item.id===song.id))SONGS.push(song);
+ARRANGEMENTS.push(...IMPORTED_ARRANGEMENTS);
 for(const item of ARRANGEMENTS) {
   const song=SONGS.find(song=>song.id===item.songId);
   item.title=song.title+' · '+item.name;
-  item.subtitle=`Nível ${item.level} · ${item.beatsPerBar}/${item.beatUnit} · ${item.beatUnit===8?'colcheia':'semínima'} = ${item.bpm} · uma nota por vez`;
+  item.subtitle=`Nível ${item.level} · ${item.beatsPerBar}/${item.beatUnit} · ${({2:'mínima',4:'semínima',8:'colcheia',16:'semicolcheia'})[item.beatUnit]} = ${item.bpm} · uma nota por vez`;
 }
 export const ACTIVITIES = [...DRILLS,...ARRANGEMENTS];
 export function starsFor(accuracy=0) {return accuracy>=95?3:accuracy>=80?2:accuracy>=60?1:0;}

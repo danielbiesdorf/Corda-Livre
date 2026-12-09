@@ -14,7 +14,7 @@ O controlador ainda reúne áudio e interface. A migração organiza caminhos se
 
 ## Build e distribuição
 
-O build lê src/ usando caminhos relativos ao próprio script e normaliza quebras de linha. Junta os dois módulos próprios, retira exports nomeados e o único import conhecido, e verifica o JavaScript com node:vm. Imports adicionais exigem atualizar o empacotador e seus testes.
+O build lê src/ usando caminhos relativos ao próprio script e normaliza quebras de linha. Junta os quatro módulos próprios (music, imported-repertoire, repertoire, app), retira exports nomeados e imports conhecidos, e verifica o JavaScript com node:vm. Imports adicionais exigem atualizar o empacotador e seus testes.
 
 CSS, script e ícone são embutidos em dist/index.html e dist/Corda Livre.html, com conteúdos idênticos. O resultado não depende de carregar módulos por file://. O servidor autoriza o script incorporado pelo hash CSP exato.
 
@@ -22,7 +22,7 @@ CSS, script e ícone são embutidos em dist/index.html e dist/Corda Livre.html, 
 
 Web Audio solicita entrada mono sem cancelamento de eco, supressão de ruído ou ganho automático. Um AnalyserNode fornece 4096 amostras; a análise ocorre aproximadamente a cada 35 ms. YIN estima uma fundamental. AttackTracker preserva o instante de subida da amplitude e espera a nova altura se estabilizar para emitir o ataque.
 
-AudioContext.currentTime é o relógio da sessão. O metrônomo agenda sons com antecedência, e requestAnimationFrame desenha a tablatura no mesmo eixo. Há quatro pulsos de preparação. A velocidade altera o intervalo dos pulsos, sem mudar a afinação sintetizada. Uma tolerância permite receber ataques atrasados pelo processamento antes de expirar notas.
+AudioContext.currentTime é o relógio da sessão. O metrônomo agenda sons com antecedência, e requestAnimationFrame desenha a tablatura no mesmo eixo. A preparação acompanha o compasso/anacruse; drills mantêm quatro pulsos. A velocidade altera o intervalo dos pulsos, sem mudar a afinação sintetizada. Uma tolerância permite receber ataques atrasados pelo processamento antes de expirar notas.
 
 Compensação adicional é subtraída do instante detectado. Pausar libera o microfone; retomar readquire a entrada. A captura não é conectada aos alto-falantes. O algoritmo avalia somente notas isoladas.
 
@@ -56,6 +56,13 @@ Build lê manifesto e verifica hashes dos Ogg antes de embutir base64 no marcado
 
 ## Catálogo e linha de tempo musical
 
-src/repertoire.mjs define obras, arranjos, digitação, durações e busca/estrelas. ACTIVITIES reúne os drills e os arranjos sem misturar o denominador de conclusão dos drills. O controlador instala a navegação/tela Músicas e usa o mesmo transporte/canvas para músicas. O build remove imports conhecidos dos três módulos próprios, verifica cobertura das gravações para todas as atividades e embute CSS/áudio. Progresso permanece no mapa v1 por ID de atividade.
+src/repertoire.mjs define obras, arranjos, digitação, durações e busca/estrelas. ACTIVITIES reúne os drills e os arranjos sem misturar o denominador de conclusão dos drills. O controlador instala a navegação/tela Músicas e usa o mesmo transporte/canvas para músicas. O build remove imports conhecidos dos quatro módulos próprios, verifica cobertura das gravações para todas as atividades e embute CSS/áudio. Progresso permanece no mapa v1 por ID de atividade.
 
 createSession calcula a contagem com o compasso e a anacruse e define endTime a partir da extensão escrita e da última sustentação. measureAt fornece pulso, barra e número do compasso para canvas/metrônomo. Notas não recebem duração automaticamente pelo próximo ataque. O catálogo atual é monofônico; expansões com acordes exigem outro contrato.
+
+
+## Pipeline opcional de partituras
+
+content/collection.json é o manifesto por fonte/arranjo, com revisão, licença, hash, pauta e parâmetros musicais. scripts/import-musicxml.mjs executa o leitor .NET scripts/read-musicxml.ps1 em PowerShell 7, sem avaliar XML ou extrair ZIP no disco. scripts/lib/adapt-score.mjs expande repetições, reduz a monofonia e sugere posições. content/imported/ guarda dados e auditoria; --activate gera src/imported-repertoire.mjs somente de itens revisados. Nenhum desses passos é executado pelo app ou pelo build normal.
+
+O catálogo gerado só contém literais JSON. Build o incorpora antes de repertoire, com tratamento de texto e fechamento de script; títulos externos são texto nos cards e escapados nas telas que usam innerHTML. scripts/sync-steel-samples.mjs lista posições ausentes; --download incorpora gravações CC0 fixadas em commit. Cobertura/hash são verificados antes de gerar HTML. Limites e comandos em docs/importing-musicxml.md.

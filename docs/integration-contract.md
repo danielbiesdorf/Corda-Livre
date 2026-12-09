@@ -66,3 +66,10 @@ Contrato em docs/preview-contract.md: novo checkbox note-preview instalado pelo 
 ## Biblioteca de músicas
 
 Contrato da rodada em docs/repertoire-contract.md. Novo módulo próprio src/repertoire.mjs e stylesheet src/repertoire.css; build incorpora ambos. ACTIVITIES valida os IDs de progresso no controlador, mantendo a API sanitizeProgress(value, activities=DRILLS). createSession agora inclui beatsPerBar, beatUnit, pickupBeats, countInBeats e endTime. Drills mantêm defaults 4/4 e quatro pulsos de preparação. measureAt alinha grade/acento ao compasso e anacruse. Claude preserva IDs da tela e coordena migração de estrutura; não duplicar o botão songs ou alterar o CSS novo em paralelo.
+
+
+## Importação opcional e forma completa de Für Elise
+
+Contrato em docs/import-contract.md. Codex mantém scripts/read-musicxml.ps1, scripts/import-musicxml.mjs, scripts/lib/, scripts/sync-steel-samples.mjs, content/ e src/imported-repertoire.mjs. Build incorpora os dados antes de repertoire; não resolver imports externos em runtime. Filtros derivam níveis do catálogo; títulos importados são texto. IDs existentes, progresso v1 e arquivos do Claude permanecem preservados. Arquivos gerados por importação devem ser recriados pelo manifesto; não editados em paralelo. A nova rodada ainda requer revisão independente.
+
+A prática de Für Elise completa abre em **65%**, por causa das passagens rápidas e do limite atual de ataques do detector; o botão Ouvir do catálogo inicia em 100% do andamento de estudo. O campo opcional practiceSpeed do manifesto define essa velocidade inicial entre as opções do app, sem alterar as notas/durações ou o andamento base. O usuário pode escolher outra velocidade.

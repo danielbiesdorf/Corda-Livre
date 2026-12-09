@@ -9,7 +9,7 @@ function walk(node){return [node,...(node.children||[]).filter(child=>typeof chi
 function action(app,id,type){return walk(app.elements.get('songs-grid')).find(node=>node.dataset?.arrangement===id&&node.dataset.action===type);}
 
 test('catalog has stable separate arrangement IDs, real note durations and no simultaneous targets',()=>{
-  assert.equal(SONGS.length,3);assert.equal(ARRANGEMENTS.length,6);
+  assert.equal(SONGS.length,3);assert.equal(ARRANGEMENTS.length,7);
   assert.equal(new Set(ACTIVITIES.map(item=>item.id)).size,ACTIVITIES.length);
   for(const activity of ARRANGEMENTS){
     assert.ok(SONGS.some(song=>song.id===activity.songId));assert.ok(activity.level>=1);
@@ -121,4 +121,15 @@ test('imported arrangement records render stars and points without inflating rep
   assert.equal(writes.at(-1).xp,300);assert.equal(writes.at(-1).drills['song-elise-tema'].plays,2);
   const row=walk(app.elements.get('songs-grid')).find(node=>node.textContent==='3.456 pts · 96% · 50% da velocidade');assert.ok(row);
   assert.ok(walk(app.elements.get('songs-grid')).some(node=>node.attributes['aria-label']==='3 de 3 estrelas'));
+});
+
+
+test('complete-piece practice starts slower while catalog listening uses the study arrangement tempo',async()=>{
+  const app=startApp('http:');app.navigate('songs');
+  action(app,'song-elise-completa','practice').click();
+  assert.equal(app.elements.get('speed').value,'0.65');assert.equal(app.elements.get('bpm-value').textContent,62);
+  assert.equal(app.elements.get('note-preview').checked,false);assert.equal(app.requests.length,0);
+  app.elements.get('practice-back').click();await action(app,'song-elise-completa','listen').click();
+  assert.equal(app.elements.get('speed').value,'1');assert.equal(app.elements.get('bpm-value').textContent,96);
+  assert.equal(app.elements.get('note-preview').checked,true);assert.equal(app.requests.length,0);
 });

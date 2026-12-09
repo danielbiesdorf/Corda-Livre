@@ -24,6 +24,7 @@ let nextPreviewNote = 0, lastScheduledBeat = -1, scheduledSounds = [], tracker =
 let selectedString = null, referenceUntil = 0, flash = null, nextLoop = null, silentFrames = 0;
 let micRequest = null, startGeneration = 0, starting = false;
 let toastTimer, lastTargetKey = '', lastFeedbackKey = '';
+const escapeMarkup = value => String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
 const fmt = n => Math.round(n).toLocaleString('pt-BR');
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -63,6 +64,7 @@ installSongLibrary();
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.view)));
 document.querySelector('.brand').addEventListener('click', e => { e.preventDefault(); showView('learn'); });
 
+function formatDuration(seconds){const rounded=Math.round(seconds);return rounded<60?rounded+' s':Math.floor(rounded/60)+'min'+String(rounded%60).padStart(2,'0')+'s';}
 function installSongLibrary() {
   const nav=document.querySelector('.sidebar nav'), main=$('conteudo');
   if(!nav||!main)return;
@@ -80,7 +82,7 @@ function installSongLibrary() {
   searchLabel.append(search);
   const levelLabel=document.createElement('label');levelLabel.textContent='Dificuldade do arranjo';
   const level=document.createElement('select');level.id='songs-level';
-  for(const [value,text]of [['99','Todos os níveis'],['1','Até nível 1'],['2','Até nível 2'],['3','Até nível 3']]){
+  for(const [value,text]of [['99','Todos os níveis'],...[...new Set(ARRANGEMENTS.map(item=>item.level))].sort((a,b)=>a-b).map(level=>[String(level),'Até nível '+level])]){
     const option=document.createElement('option');option.value=value;option.textContent=text;level.append(option);
   }
   level.value='99';levelLabel.append(level);filters.append(searchLabel,levelLabel);
@@ -101,7 +103,7 @@ function renderSongs() {
     const arrangements=ARRANGEMENTS.filter(item=>item.songId===song.id&&item.level<=max);variants+=arrangements.length;
     const card=document.createElement('article');card.className='song-card';
     const cover=document.createElement('div');cover.className='song-cover '+song.theme;cover.setAttribute('aria-hidden','true');
-    const label=document.createElement('small');label.textContent=song.composer==='Tradicional'?'TRADICIONAL':'BEETHOVEN';
+    const label=document.createElement('small');label.textContent=song.composer.toLocaleUpperCase('pt-BR');
     const art=document.createElement('span');art.className='song-symbol';art.textContent=song.symbol;
     const badge=document.createElement('span');badge.className='song-level-badge';badge.textContent=String(Math.min(...arrangements.map(item=>item.level)));
     cover.append(label,art,badge);
@@ -115,7 +117,7 @@ function renderSongs() {
       const name=document.createElement('h3');
       const level=document.createElement('span');level.className='song-level';level.textContent=String(activity.level);level.setAttribute('aria-label','Nível '+activity.level);
       name.append(level,document.createTextNode(activity.name));
-      const meta=document.createElement('p');meta.className='song-meta';meta.textContent=activity.beatsPerBar+'/'+activity.beatUnit+' · '+activity.bpm+' '+(activity.beatUnit===8?'colcheias':'semínimas')+'/min · ~'+Math.round(activity.beats*60/activity.bpm)+' s';
+      const meta=document.createElement('p');meta.className='song-meta';meta.textContent=activity.beatsPerBar+'/'+activity.beatUnit+' · '+activity.bpm+' '+({2:'mínimas',4:'semínimas',8:'colcheias',16:'semicolcheias'})[activity.beatUnit]+'/min · ~'+formatDuration(activity.beats*60/activity.bpm);
       const saved=progress.drills[activity.id],stars=starsFor(saved?.accuracy);
       const results=document.createElement('div');results.title='Estrelas pela melhor precisão; pontos e precisão podem vir de sessões diferentes.';
       const rating=document.createElement('span');rating.className='song-stars';rating.setAttribute('role','img');rating.setAttribute('aria-label',stars+' de 3 estrelas');rating.textContent='★'.repeat(stars)+'☆'.repeat(3-stars);
@@ -123,7 +125,7 @@ function renderSongs() {
       results.append(rating,record);
       const actions=document.createElement('div');actions.className='song-actions';
       const practice=document.createElement('button');practice.className='primary';practice.textContent='Praticar';practice.dataset.arrangement=activity.id;practice.dataset.action='practice';practice.setAttribute('aria-label','Praticar '+song.title+', '+activity.name+', nível '+activity.level);practice.onclick=()=>openDrill(activity);
-      const listen=document.createElement('button');listen.className='secondary';listen.textContent='Ouvir';listen.dataset.arrangement=activity.id;listen.dataset.action='listen';listen.setAttribute('aria-label','Ouvir '+song.title+', '+activity.name+', nível '+activity.level);listen.onclick=()=>{openDrill(activity);changePracticeMode('preview');return startSession();};
+      const listen=document.createElement('button');listen.className='secondary';listen.textContent='Ouvir';listen.dataset.arrangement=activity.id;listen.dataset.action='listen';listen.setAttribute('aria-label','Ouvir '+song.title+', '+activity.name+', nível '+activity.level);listen.onclick=()=>{openDrill(activity);$('speed').value='1';$('bpm-value').textContent=activity.bpm;changePracticeMode('preview');return startSession();};
       actions.append(practice,listen);row.append(name,meta,results,actions);body.append(row);
     }
     const source=document.createElement('a');source.className='song-source';source.href=song.source;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Referência de partitura ↗';body.append(source);
@@ -152,7 +154,7 @@ function renderProgress() {
       const saved = progress.drills[d.id], completed = saved?.accuracy >= 80;
       const button = document.createElement('button');
       button.className = `drill-card ${completed ? 'completed' : d === next ? 'next' : ''}`;
-      button.innerHTML = `<span class="drill-icon">${completed ? '✓' : d.chapter === 2 ? '♩' : '♫'}</span><span class="drill-copy"><strong>${d.title}</strong><p>${d.subtitle}</p></span><span class="drill-meta">${d.notes.length} notas · ${d.bpm} BPM<small>${saved ? `${Math.round(saved.accuracy)}% de acertos` : 'Disponível para você'}</small></span><span class="drill-play" aria-hidden="true">▶</span>`;
+      button.innerHTML = `<span class="drill-icon">${completed ? '✓' : d.chapter === 2 ? '♩' : '♫'}</span><span class="drill-copy"><strong>${escapeMarkup(d.title)}</strong><p>${escapeMarkup(d.subtitle)}</p></span><span class="drill-meta">${d.notes.length} notas · ${d.bpm} BPM<small>${saved ? `${Math.round(saved.accuracy)}% de acertos` : 'Disponível para você'}</small></span><span class="drill-play" aria-hidden="true">▶</span>`;
       button.onclick = () => openDrill(d); section.append(button);
     });
     $('chapters').append(section);
@@ -163,7 +165,7 @@ function renderProgress() {
   $('progress-table').innerHTML = '<div class="progress-row header"><strong>EXERCÍCIO</strong><span>MELHOR</span><span>ACERTOS</span><span>VEZES</span></div>';
   ACTIVITIES.forEach(d => {
     const saved = progress.drills[d.id]; const row = document.createElement('div'); row.className = 'progress-row';
-    row.innerHTML = `<div>${d.title}<small>${saved ? `Melhor acerto a ${Math.round(saved.speed*100)}% da velocidade` : 'Seu primeiro treino está esperando.'}</small></div><span>${saved ? fmt(saved.score) : '—'}</span><span>${saved ? `${Math.round(saved.accuracy)}%` : '—'}</span><span>${saved?.plays || '—'}</span>`;
+    row.innerHTML = `<div>${escapeMarkup(d.title)}<small>${saved ? `Melhor acerto a ${Math.round(saved.speed*100)}% da velocidade` : 'Seu primeiro treino está esperando.'}</small></div><span>${saved ? fmt(saved.score) : '—'}</span><span>${saved ? `${Math.round(saved.accuracy)}%` : '—'}</span><span>${saved?.plays || '—'}</span>`;
     $('progress-table').append(row);
   });
 }
@@ -179,14 +181,14 @@ function openDrill(drill) {
   $('result-retry').textContent = drill.kind==='song' ? 'Repetir arranjo' : 'Repetir drill';
   $('result-close').textContent = drill.kind==='song' ? 'Voltar às músicas' : 'Voltar à trilha';
   $('result-next').textContent = drill.kind==='song' ? 'Próximo arranjo' : 'Próximo drill'; $('drill-tip').textContent = drill.tip;
-  $('speed').value = '1'; $('loop').checked = false;
+  $('speed').value = String(drill.practiceSpeed??1); $('loop').checked = false;
   $('practice-mode-label').textContent = 'Prática com microfone';
   $('keyboard-hint').hidden = true; $('demo-button').textContent = 'Explorar pelo teclado';
   $('play-button').textContent = '▶ Iniciar com microfone'; $('play-button').disabled = false;
   $('tab-idle').hidden = false; $('game-score').textContent = previewing ? '—' : '0'; $('game-combo').innerHTML = previewing ? '—' : '0<span>×</span>';
   $('pause-button').disabled = true; $('restart-button').disabled = true; $('speed').disabled = false;
   $('session-position').textContent = `0 / ${drill.notes.length} notas`;
-  $('bpm-value').textContent = drill.bpm; setFeedback('Vamos começar?');
+  $('bpm-value').textContent = Math.round(drill.bpm*Number($('speed').value)); setFeedback('Vamos começar?');
   showView('practice');
 }
 $('practice-back').onclick = () => showView(selected.kind==='song'?'songs':'learn');
@@ -681,8 +683,8 @@ function finishSession() {
   $('play-button').disabled=false;$('play-button').textContent=wasPreview?'▶ Ouvir novamente':exploring?'▶ Explorar novamente':'▶ Praticar novamente';
   $('pause-button').disabled=true;
   const title=wasExploring?'Você encontrou o caminho.':accuracy>=80?'O treino está dando som.':'Cada tentativa é um passo.';
-  $('result-content').innerHTML=`<div class="result-icon">${accuracy>=80?'✦':'♫'}</div><p class="eyebrow">${wasExploring?'EXPLORAÇÃO CONCLUÍDA':selected.kind==='song'?'ARRANJO CONCLUÍDO':'DRILL CONCLUÍDO'}</p><h2>${title}</h2><p>${selected.title}</p><div class="result-score">${fmt(completed.score)} <small>pontos</small></div><div class="result-stats"><div><strong>${accuracy}%</strong><small>notas acertadas</small></div><div><strong>${completed.perfect}</strong><small>perfeitos</small></div><div><strong>${completed.bestCombo}×</strong><small>melhor combo</small></div><div><strong>${Math.round(speed*100)}%</strong><small>velocidade</small></div></div><div class="result-detail">${wasExploring?'Modo de exploração: nenhum XP ou progresso foi salvo.':`+${xp} XP · ${accuracy>=80?'Drill marcado como concluído.':'Tente reduzir a velocidade e repetir.'}`}</div>`;
-  if (wasPreview) $('result-content').innerHTML = '<div class="result-icon">♫</div><p class="eyebrow">PRÉVIA CONCLUÍDA</p><h2>Agora você conhece o som.</h2><p>' + selected.title + '</p><p class="result-detail">' + completed.notes.length + ' notas · ' + Math.round(speed * 100) + '% da velocidade. Nenhum microfone, ponto ou XP foi usado. Desligue Ouvir notas (prévia) para praticar.</p>';
+  $('result-content').innerHTML=`<div class="result-icon">${accuracy>=80?'✦':'♫'}</div><p class="eyebrow">${wasExploring?'EXPLORAÇÃO CONCLUÍDA':selected.kind==='song'?'ARRANJO CONCLUÍDO':'DRILL CONCLUÍDO'}</p><h2>${title}</h2><p>${escapeMarkup(selected.title)}</p><div class="result-score">${fmt(completed.score)} <small>pontos</small></div><div class="result-stats"><div><strong>${accuracy}%</strong><small>notas acertadas</small></div><div><strong>${completed.perfect}</strong><small>perfeitos</small></div><div><strong>${completed.bestCombo}×</strong><small>melhor combo</small></div><div><strong>${Math.round(speed*100)}%</strong><small>velocidade</small></div></div><div class="result-detail">${wasExploring?'Modo de exploração: nenhum XP ou progresso foi salvo.':`+${xp} XP · ${accuracy>=80?(selected.kind==='song'?'Arranjo marcado como concluído.':'Drill marcado como concluído.'):'Tente reduzir a velocidade e repetir.'}`}</div>`;
+  if (wasPreview) $('result-content').innerHTML = '<div class="result-icon">♫</div><p class="eyebrow">PRÉVIA CONCLUÍDA</p><h2>Agora você conhece o som.</h2><p>' + escapeMarkup(selected.title) + '</p><p class="result-detail">' + completed.notes.length + ' notas · ' + Math.round(speed * 100) + '% da velocidade. Nenhum microfone, ponto ou XP foi usado. Desligue Ouvir notas (prévia) para praticar.</p>';
   $('result-next').disabled=activitySequence().indexOf(selected)===activitySequence().length-1;
   if($('loop').checked) {
     toast(wasPreview?'Prévia repetindo em 2 segundos.':wasExploring?'Exploração repetindo em 2 segundos.':'Resultado salvo. Repetindo em 2 segundos.');

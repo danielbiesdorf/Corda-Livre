@@ -34,3 +34,22 @@ beat é o início, durationBeats é o tempo escrito/sugerido de sustentação e 
 Níveis 1–3 são classificações próprias do Corda Livre: 1 = melodia com figuras simples, 2 = cromatismo/anacruse em recorte curto, 3 = tema com subdivisões/trocas ou baixos alternados. Não equivalem a níveis de conservatório ou do Yousician. Estrelas são resultados, não dificuldade: 1/2/3 a 60/80/95% em qualquer velocidade. A velocidade do melhor percentual acompanha o registro.
 
 Polifonia/acordes simultâneos ainda não estão implementados. A estrutura de obras e arranjos permite ampliar o catálogo; adicionar acordes exige contrato e motor de avaliação próprios. A adaptação musical merece revisão humana/por professor; os testes verificam os dados e a sincronização, não certificam pedagogia ou execução real.
+
+
+## Für Elise — forma completa adicionada nesta rodada
+
+A versão Completa · melodia adaptada (nível 5, ID song-elise-completa) foi acrescentada sem trocar os IDs dos recortes. Fonte digital: [MusicXML identificado como OpenScore CC0](https://raw.githubusercontent.com/sightreader/sheet-music/4eefd949bbc7a17983259e3df504fad6c38a8269/Beethoven%20-%20Bagatelle%20No.%2025%20(Fur%20Elise).musicxml), no espelho sightreader/sheet-music, revisão fixa 4eefd949bbc7a17983259e3df504fad6c38a8269. Arquivo original e hash estão no manifesto e nos créditos. O cabeçalho informa OpenScore (CC0), exportação MuseScore 3.2.3 em 2019-10-06 e fonte musescore.com/score/4053926.
+
+Foi selecionada P1/pauta 1, a pauta superior do piano. A forma percorre os 106 fragmentos de compasso numerados 0–105. Repetições e casas produzem 127 passagens: 0–8, 0–7, 9–23, 10–22, 24–105. As primeiras casas 8 e 23 não são tocadas novamente na segunda passagem. Os fragmentos parciais nas terminações mantêm seus tempos escritos; não recebem preenchimento automático até 3/8.
+
+São **551 ataques, 375 colcheias**, terminando no Lá do compasso de origem 105, com pausa final preservada. O andamento de estudo é **96 colcheias/minuto**, aproximadamente 3min54s de música mais 1,25s de preparação. A indicação da fonte é semínima=72 (colcheia=144). Portanto, 100% no app é o andamento do arranjo de estudo, não uma alegação de velocidade original de performance.
+
+A adaptação transpõe uma oitava abaixo e dobra outras 13 notas por oitava para caber na faixa MIDI 48–76. Seleciona a nota mais aguda de cada ataque, reduzindo 51 componentes simultâneos; 3 ornamentos sem duração são omitidos. Não inclui a mão esquerda nem todos os acordes do piano. Duração e pausas são explícitas; não foram definidas apenas pelo próximo ataque. O algoritmo sugere posições/dedos para o violão, ainda sujeitos a revisão pedagógica e conforto real.
+
+Na comparação com a edição Mutopia 931, cinco fechamentos trazem D4 na fonte OpenScore e E4 no LilyPond de referência. Escolhemos E4 nos compassos de origem **22, 46, 60, 90 e 104**, posição 0,75 semínima. As correções em content/collection.json exigem correspondência exata ao valor original. O raw MusicXML fica intacto; sourceMidi e editedMidi preservam a diferença por nota. Outros Rés de passagens distintas não foram alterados. Isso é uma escolha editorial documentada, não uma afirmação de que todas as edições devem ser iguais.
+
+Nível 5 é uma classificação interna pela extensão, passagens rápidas e mudanças de posição; não é uma certificação de dificuldade. Não houve revisão de professor nem execução com violão real nesta rodada. O relatório contém mapa completo das repetições e contagens para revisão independente.
+
+Para a ferramenta, consultamos a referência W3C de [backup](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/backup/), [repeat](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/repeat/), [ending](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/ending/) e [MXL](https://www.w3.org/2021/06/musicxml40/tutorial/compressed-mxl-files/). Não foi incorporado código de bibliotecas dessas páginas. Uso em lote: [importação](importing-musicxml.md).
+
+A prática de Für Elise completa abre em **65%**, por causa das passagens rápidas e do limite atual de ataques do detector; o botão Ouvir do catálogo inicia em 100% do andamento de estudo. O campo opcional practiceSpeed do manifesto define essa velocidade inicial entre as opções do app, sem alterar as notas/durações ou o andamento base. O usuário pode escolher outra velocidade.

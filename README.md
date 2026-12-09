@@ -52,13 +52,17 @@ Alterar a velocidade durante uma pausa reinicia o drill no novo andamento. Todos
 
 ## Músicas
 
-No menu lateral, abra **Músicas**. São três obras reconhecíveis com seis arranjos: Brilha, Brilha, Estrelinha; Für Elise (motivo e tema inicial); e Ode à Alegria (tema). Cada versão tem nível próprio, botão Ouvir/Praticar, estrelas e recordes separados. A busca aceita nomes sem acento e o filtro limita a dificuldade.
+No menu lateral, abra **Músicas**. São três obras reconhecíveis com sete arranjos: Brilha, Brilha, Estrelinha; Für Elise (motivo, tema inicial e **Completa · melodia adaptada**, nível 5); e Ode à Alegria (tema). A versão completa de Für Elise percorre todas as seções e repetições da partitura em cerca de **3min54s**, no andamento de estudo de 96 colcheias/minuto. Adapta a pauta superior para uma nota por vez, com acordes/ornamentos simplificados e ajustes de oitava; não reproduz todas as vozes do piano. Cada versão tem nível próprio, botão Ouvir/Praticar, estrelas e recordes separados. A busca aceita nomes sem acento e o filtro limita a dificuldade.
 
 Estrelas: 60%, 80% e 95% de acertos, em qualquer velocidade. Níveis maiores incluem baixos alternados, tocados separadamente; acordes simultâneos ainda não são avaliados. Compasso, anacruse, notas longas e pausas são definidos nos dados. A prévia respeita a duração, mas o julgamento atual continua avaliando ataque e altura. Veja [fontes e decisões musicais](docs/music-sources.md).
 
+## Importar mais músicas
+
+Há um [importador em lote de MusicXML/MXL](docs/importing-musicxml.md), com relatórios de duração/repetições e revisão explícita antes de ativar o catálogo. A ferramenta opcional requer PowerShell 7; o aplicativo não precisa dele. A fonte CC0 e a conversão de Für Elise acompanham content/. Não há importação direta de links de sites de tablatura.
+
 ## Ouvir antes de praticar
 
-Abra um drill, marque **Ouvir notas (prévia)** e clique em **Ouvir prévia**. Há quatro pulsos de preparação. Velocidade, pausa, reinício e repetição também funcionam nesse modo; desmarque o metrônomo se quiser ouvir só as notas. Desligue a prévia para praticar com microfone. Alternar o toggle reinicia a sessão; abrir outro drill volta à prática. A escuta não registra XP, precisão ou conclusão.
+Abra um drill, marque **Ouvir notas (prévia)** e clique em **Ouvir prévia**. A preparação acompanha o compasso; em Für Elise há dois pulsos antes da anacruse. Velocidade, pausa, reinício e repetição também funcionam nesse modo; desmarque o metrônomo se quiser ouvir só as notas. Desligue a prévia para praticar com microfone. Alternar o toggle reinicia a sessão; abrir outro drill volta à prática. A escuta não registra XP, precisão ou conclusão.
 
 São gravações de cordas de aço, incorporadas ao aplicativo e tocadas localmente. Não há download durante o treino. O build precisa da pasta assets/steel-guitar, que faz parte das fontes. A primeira preparação de um drill decodifica suas notas antes de iniciar o relógio.
 
@@ -74,7 +78,8 @@ npm start
 
 ```text
 src/             fontes de interface, áudio, detector e drills
-scripts/         build e servidor local
+scripts/         build, servidor e importação opcional de partituras
+content/         fontes musicais, manifesto e relatórios de conversão
 tests/           testes com node:test
 assets/          gravações CC0, licença e manifesto verificado
 src/repertoire.* catálogo, arranjos e apresentação da biblioteca
@@ -95,4 +100,6 @@ O áudio é analisado em memória no navegador. Não há gravação ou envio de 
 
 Testes com ondas sintetizadas e DOM simulado não certificam precisão em um instrumento, microfone, interface ou driver real. Consulte o registro de validação.
 
-Licença **MIT**, preservada em [LICENSE](LICENSE). Código, drills e SVG próprios; melodias tradicionais/de Beethoven com mapeamento para violão documentado. A prévia usa gravações CC0 do Meta Open Sound, documentadas em [créditos de terceiros](THIRD_PARTY_NOTICES.md). Nenhuma biblioteca de terceiros incorporada até esta versão. Futuras dependências devem registrar origem, versão e licença. A preparação do repositório não cria remoto nem publica o projeto.
+Licença **MIT**, preservada em [LICENSE](LICENSE). Código, drills e SVG próprios; melodias tradicionais/de Beethoven com mapeamento para violão documentado. A partitura MusicXML completa de Für Elise é identificada como OpenScore CC0 e tem sua origem/hash preservados. A prévia usa gravações CC0 do Meta Open Sound, documentadas em [créditos de terceiros](THIRD_PARTY_NOTICES.md). Nenhuma biblioteca de terceiros incorporada até esta versão. Futuras dependências devem registrar origem, versão e licença. A preparação do repositório não cria remoto nem publica o projeto.
+
+A prática de Für Elise completa abre em **65%**, por causa das passagens rápidas e do limite atual de ataques do detector; o botão Ouvir do catálogo inicia em 100% do andamento de estudo. O campo opcional practiceSpeed do manifesto define essa velocidade inicial entre as opções do app, sem alterar as notas/durações ou o andamento base. O usuário pode escolher outra velocidade.
