@@ -38,3 +38,12 @@ Comunique mudanças de IDs, dados ou comportamento antes de integrar alteraçõe
 Build em checkout limpo sem dependências; HTMLs sem recursos externos; testes de áudio/julgamento/boot/CSP; cliques reais nos três fluxos mínimos e início/pausa da exploração.
 
 Validação com hardware deve identificar instrumento, entrada, navegador e condições. DOM simulado e senoides não atendem esse requisito.
+
+
+## Adições na branch codex/core: rodada 1
+
+Sem novos IDs ou mudança do formato v1. tuner-mic também pode mostrar Cancelar solicitação e invalidar um pedido pendente. O navegador pode manter seu próprio diálogo de permissão aberto; uma concessão tardia é liberada.
+
+judge agora registra perdas anteriores antes do bônus de um acerto, sem depender do render. As janelas e valores dos pontos continuam os mesmos. A função pura mergeDrillProgress(saved,incoming) combina os recordes e contagens pelo máximo; o andamento acompanha a melhor precisão e, em empate, a velocidade maior. É usada também na importação de backups validados.
+
+Revisão independente pendente. Propostas de UI para seleção/calibração estão em docs/core-round-1.md e não devem ser tratadas como IDs já implementados.

@@ -33,3 +33,12 @@ localStorage: cordalivre.progress.v1 e cordalivre.settings.v1. Áudio não é pe
 Arquivo local, navegador ou porta diferentes podem ter armazenamento distinto. Progresso não fica na pasta do código. Não há login, banco de dados ou telemetria.
 
 O servidor aceita GET/HEAD somente dos HTMLs conhecidos. Fontes e documentação não são servidos. Hosts inesperados e métodos de escrita são recusados. A escuta é limitada a 127.0.0.1.
+
+
+## Captura e transporte: rodada core 1
+
+A captura possui uma requisição pendente compartilhada e uma geração de cancelamento. Tracks e nós locais só passam para o estado ativo depois da conexão; falhas ou resultados obsoletos são liberados. O transporte possui outra geração para cancelar inícios que aguardam contexto ou permissão. Ocultar a página invalida inícios pendentes. Interrupções do contexto pausam a sessão e liberam o microfone; a retomada é explícita.
+
+judge expira notas perdidas antes de conceder combo, tornando o placar independente da frequência de desenho. mergeDrillProgress preserva os melhores valores e desempata percentual pela velocidade maior. O formato de armazenamento permanece v1. Veja docs/core-round-1.md.
+
+Referências consultadas para o ciclo de vida: [estado de BaseAudioContext](https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/state), [getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia), [MediaStreamTrack.stop](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/stop). Parar uma track é explícito; não depende do evento ended para liberar a captura.

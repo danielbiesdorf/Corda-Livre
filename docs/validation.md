@@ -33,3 +33,12 @@ O iniciador foi testado com --no-open para usar a automação de navegador dispo
 ## Limites explícitos
 
 Não há validação de precisão/latência em hardware real. A automação disponível aceita HTTP/HTTPS, mas não permite navegar para file://. A abertura direta é coberta estruturalmente e por DOM simulado, sem alegação de teste real em arquivo local.
+
+
+## Rodada core 1 — 2026-12-09
+
+Branch codex/core, sem merge em main. npm test: 32 testes aprovados, zero falhas, Windows/Node.js v26.13.1. Os testes novos reproduzem falhas de liberação/cancelamento de captura e combo e verificam a correção; detalhes em docs/core-round-1.md. A captura, interrupções e desconexão são simuladas.
+
+O teste real do iniciador isolado no Windows confirma a instrução Extrair Tudo antes de tentar carregar server.mjs ausente. O servidor da branch foi iniciado por INICIAR.cmd --no-open --port 3792. No navegador embutido, foram conferidos começar drill, exploração, início/pausa/retomada, configurações, afinador e acionamento da referência Mi4, sem erros/avisos no console. Não há medição acústica, teste físico de entrada nem teste real de navegação file://.
+
+Revisão cruzada ainda pendente; resultado não é certificação de precisão com instrumento real.

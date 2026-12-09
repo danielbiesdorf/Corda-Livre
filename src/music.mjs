@@ -85,6 +85,8 @@ export function createSession(drill, speed = 1) {
 export function timingWindow(session) { return Math.min(0.3, session.beatSeconds * 0.44); }
 export function judge(session, midi, time, cents = 0) {
   if (session.finished || !Number.isFinite(time) || !Number.isFinite(cents) || Math.abs(cents) > 45) return null;
+  // Expire earlier misses before awarding combo bonuses, independent of RAF cadence.
+  expireNotes(session, time);
   const window = timingWindow(session);
   const candidates = session.notes.filter(n => !n.result && n.midi === midi && Math.abs(time - n.time) <= window);
   candidates.sort((a, b) => Math.abs(time - a.time) - Math.abs(time - b.time));
@@ -132,6 +134,15 @@ export class AttackTracker {
     }
     return null;
   }
+}
+
+export function mergeDrillProgress(saved, incoming) {
+  if (!saved) return { ...incoming };
+  const fasterBest = incoming.accuracy > saved.accuracy || (incoming.accuracy === saved.accuracy && incoming.speed > saved.speed);
+  return {
+    score: Math.max(saved.score, incoming.score), accuracy: Math.max(saved.accuracy, incoming.accuracy),
+    plays: Math.max(saved.plays, incoming.plays), speed: fasterBest ? incoming.speed : saved.speed
+  };
 }
 
 export function sanitizeProgress(value) {

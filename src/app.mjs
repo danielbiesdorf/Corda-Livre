@@ -1,4 +1,4 @@
-import { STRINGS, STRING_NAMES, DRILLS, CHAPTERS, frequencyFor, noteFor, detectPitch, createSession, judge, expireNotes, sanitizeProgress, AttackTracker } from './music.mjs';
+import { STRINGS, STRING_NAMES, DRILLS, CHAPTERS, frequencyFor, noteFor, detectPitch, createSession, judge, expireNotes, sanitizeProgress, AttackTracker, mergeDrillProgress } from './music.mjs';
 
 const $ = id => document.getElementById(id);
 const STORE = 'cordalivre.progress.v1', SETTINGS = 'cordalivre.settings.v1';
@@ -16,6 +16,7 @@ let context = null, stream = null, analyser = null, source = null, audioTimer = 
 let startTime = 0, pausedAt = 0, running = false, paused = false, raf = null, metronomeTimer = null;
 let lastScheduledBeat = -1, scheduledSounds = [], tracker = new AttackTracker(), micPitch = null;
 let selectedString = null, referenceUntil = 0, flash = null, nextLoop = null, silentFrames = 0;
+let micRequest = null, startGeneration = 0, starting = false;
 let toastTimer, lastTargetKey = '', lastFeedbackKey = '';
 const fmt = n => Math.round(n).toLocaleString('pt-BR');
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
@@ -112,46 +113,83 @@ $('speed').onchange = () => {
 };
 
 async function getContext() {
-  if (!context) context = new AudioContext({ latencyHint: 'interactive' });
-  if (context.state === 'suspended') await context.resume();
+  if (!context || context.state === 'closed') {
+    const audio = new AudioContext({ latencyHint: 'interactive' });
+    context = audio; referenceUntil = 0;
+    audio.addEventListener('statechange', () => {
+      if (context !== audio || audio.state === 'running' || !(running || starting || stream || micRequest)) return;
+      if (running) pauseSession();
+      else { cancelSessionStart(); stopMic(); }
+      setFeedback('Áudio interrompido', 'Retome quando o dispositivo estiver disponível.');
+      toast('O áudio foi interrompido. Confira o dispositivo e clique para continuar.');
+    });
+  }
+  if (context.state !== 'running') await context.resume();
+  if (context.state !== 'running') throw new Error('O dispositivo de áudio ainda não está disponível.');
   return context;
 }
+
+function releaseCapture(captured, input) {
+  try { input?.disconnect(); } catch { /* A disconnected node must not prevent releasing tracks. */ }
+  captured?.getTracks().forEach(track => { try { track.stop(); } catch {} });
+}
+
 async function startMic() {
   if (stream?.getAudioTracks().some(track => track.readyState === 'live')) return true;
+  if (micRequest) return micRequest.promise;
   if (!navigator.mediaDevices?.getUserMedia) { toast('Abra pelo INICIAR.cmd em localhost e use um navegador atualizado para acessar o microfone.'); return false; }
-  const generation = ++micGeneration, requestedView = view;
-  try {
-    await getContext();
-    if (generation !== micGeneration || requestedView !== view) return false;
-    $('mic-status').textContent = 'Aguardando permissão…';
-    const captured = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false });
-    if (generation !== micGeneration || requestedView !== view) { captured.getTracks().forEach(t => t.stop()); return false; }
-    stream = captured; source = context.createMediaStreamSource(stream);
-    analyser = context.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0;
-    source.connect(analyser); // Intentionally not connected to speakers.
-    tracker = new AttackTracker();
-    stream.getTracks().forEach(track => track.addEventListener('ended', () => {
-      if (stream === captured) { if (running) pauseSession(); stopMic(); toast('O microfone foi desconectado. Reconecte para continuar.'); }
-    }));
-    $('mic-led').classList.add('on'); $('mic-status').textContent = 'Microfone ativo'; $('tuner-mic').textContent = 'Desligar microfone';
-    const samples = new Float32Array(analyser.fftSize);
-    audioTimer = setInterval(() => analyzeMic(samples), 35);
-    return true;
-  } catch (error) {
-    if (generation !== micGeneration) return false;
-    const errors = { NotAllowedError: 'Permita o microfone no navegador. Você também pode explorar pelo teclado.', NotFoundError: 'Nenhum microfone encontrado. Conecte um microfone ou uma interface de áudio.', NotReadableError: 'O microfone está ocupado ou indisponível. Confira outros aplicativos de áudio.' };
-    $('mic-status').textContent = 'Microfone indisponível'; toast(errors[error.name] || `Não foi possível iniciar o áudio: ${error.message}`);
-    return false;
-  }
+  const request = { generation: ++micGeneration, view, promise: null };
+  micRequest = request;
+  const current = () => request.generation === micGeneration && request.view === view && !document.hidden;
+  request.promise = (async () => {
+    let captured = null, input = null;
+    try {
+      await getContext();
+      if (!current()) return false;
+      $('mic-status').textContent = 'Aguardando permissão…'; $('tuner-mic').textContent = 'Cancelar solicitação';
+      captured = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false });
+      if (!current()) { releaseCapture(captured); return false; }
+      if (!captured.getAudioTracks().some(track => track.readyState === 'live')) throw new Error('Nenhuma entrada de áudio ativa foi recebida.');
+      input = context.createMediaStreamSource(captured);
+      const meter = context.createAnalyser(); meter.fftSize = 4096; meter.smoothingTimeConstant = 0;
+      input.connect(meter); // Never route microphone audio to the speakers.
+      if (!current()) { releaseCapture(captured, input); return false; }
+      captured.getTracks().forEach(track => track.addEventListener('ended', () => {
+        if (stream !== captured) return;
+        if (running) pauseSession();
+        else { cancelSessionStart(); stopMic(); }
+        toast('O microfone foi desconectado. Reconecte para continuar.');
+      }));
+      stream = captured; source = input; analyser = meter; tracker = new AttackTracker();
+      $('mic-led').classList.add('on'); $('mic-status').textContent = 'Microfone ativo'; $('tuner-mic').textContent = 'Desligar microfone';
+      const samples = new Float32Array(meter.fftSize);
+      audioTimer = setInterval(() => analyzeMic(samples), 35);
+      return true;
+    } catch (error) {
+      releaseCapture(captured, input);
+      if (stream === captured && captured) { clearInterval(audioTimer); audioTimer = null; stream = null; source = null; analyser = null; }
+      if (!current()) return false;
+      const errors = { NotAllowedError: 'Permita o microfone no navegador. Você também pode explorar pelo teclado.', NotFoundError: 'Nenhum microfone encontrado. Conecte um microfone ou uma interface de áudio.', NotReadableError: 'O microfone está ocupado ou indisponível. Confira outros aplicativos de áudio.' };
+      $('mic-led').classList.remove('on'); $('mic-status').textContent = 'Microfone indisponível'; $('tuner-mic').textContent = 'Ativar microfone';
+      toast(errors[error.name] || `Não foi possível iniciar o áudio: ${error.message}`);
+      return false;
+    } finally {
+      if (micRequest === request) micRequest = null;
+    }
+  })();
+  return request.promise;
 }
+
 function stopMic() {
-  micGeneration++; clearInterval(audioTimer); audioTimer = null;
-  source?.disconnect(); source = null; analyser = null;
-  const captured = stream; stream = null; captured?.getTracks().forEach(t => t.stop());
+  micGeneration++; micRequest = null; clearInterval(audioTimer); audioTimer = null;
+  const captured = stream, input = source;
+  stream = null; source = null; analyser = null;
+  releaseCapture(captured, input);
   micPitch = null; tracker = new AttackTracker();
   $('mic-led').classList.remove('on'); $('mic-status').textContent = 'Microfone desligado'; $('tuner-mic').textContent = 'Ativar microfone';
   $('detected-note').textContent = 'Aguardando uma nota';
 }
+
 function analyzeMic(samples) {
   if (!analyser || !context) return;
   analyser.getFloatTimeDomainData(samples);
@@ -200,15 +238,23 @@ function scheduleMetronome() {
     lastScheduledBeat = next++;
   }
 }
+function cancelSessionStart() {
+  startGeneration++; starting = false;
+  if (!running) $('play-button').disabled = false;
+}
+
 async function startSession() {
-  if (running) return;
+  if (running || starting || view !== 'practice' || document.hidden || document.querySelector('dialog[open]')) return;
+  const generation = ++startGeneration, requestedDrill = selected, requestedMode = exploring;
+  const current = () => generation === startGeneration && view === 'practice' && selected === requestedDrill && exploring === requestedMode && !document.hidden;
+  starting = true;
   clearTimeout(nextLoop); nextLoop = null;
   $('play-button').disabled = true;
-  const requestView = view;
   try {
     await getContext();
-    if (!exploring && !(await startMic())) { $('play-button').disabled = false; return; }
-    if (view !== requestView || view !== 'practice') { $('play-button').disabled = false; return; }
+    if (!current()) return;
+    if (!requestedMode && !(await startMic())) return;
+    if (!current()) return;
     if (paused && session) {
       startTime = context.currentTime - pausedAt;
       lastScheduledBeat = Math.floor(pausedAt / session.beatSeconds);
@@ -224,8 +270,13 @@ async function startSession() {
     $('play-button').textContent = 'Em andamento';
     clearInterval(metronomeTimer); metronomeTimer = setInterval(scheduleMetronome, 25); scheduleMetronome();
     cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
-  } catch (error) { $('play-button').disabled = false; toast(`Áudio indisponível: ${error.message}`); }
+  } catch (error) {
+    if (current()) { stopMic(); toast(`Áudio indisponível: ${error.message}`); }
+  } finally {
+    if (generation === startGeneration) { starting = false; if (!running) $('play-button').disabled = false; }
+  }
 }
+
 function pauseSession() {
   if (!running) return;
   pausedAt = elapsed(); paused = true; running = false;
@@ -237,6 +288,9 @@ function pauseSession() {
   stopMic();
 }
 function stopSession() {
+  cancelSessionStart();
+  if (micRequest) stopMic();
+  $('play-button').disabled = false;
   running = false; paused = false; clearTimeout(nextLoop); nextLoop = null;
   clearInterval(metronomeTimer); silenceSounds(); cancelAnimationFrame(raf);
   $('speed').disabled = false; $('demo-button').disabled = false;
@@ -273,6 +327,7 @@ document.addEventListener('keydown', event => {
 });
 function submitNote(midi, time, cents) {
   const result = judge(session, midi, time, cents);
+  updateScore();
   if (!result) {
     if (time < 4 * session.beatSeconds) return;
     const nearest = session.notes.filter(n => !n.result).sort((a,b)=>Math.abs(a.time-time)-Math.abs(b.time-time))[0];
@@ -285,7 +340,6 @@ function submitNote(midi, time, cents) {
   const labels = { perfect: 'Perfeito!', early: 'Cedo', late: 'Tarde' };
   setFeedback(labels[result.rating], `${result.delta >= 0 ? '+' : ''}${Math.round(result.delta * 1000)} ms · +${result.points} pontos`, result.rating);
   flash = { at: elapsed(), kind: result.rating };
-  updateScore();
 }
 function updateScore() {
   $('game-score').textContent = fmt(session.score);
@@ -378,7 +432,7 @@ function finishSession() {
   const xp = wasExploring ? 0 : Math.round(completed.score / 10);
   if(!wasExploring) {
     const saved=progress.drills[selected.id];
-    progress.drills[selected.id]={score:Math.max(saved?.score||0,completed.score),accuracy:Math.max(saved?.accuracy||0,accuracy),plays:(saved?.plays||0)+1,speed:(!saved||accuracy>saved.accuracy)?speed:saved.speed};
+    progress.drills[selected.id]=mergeDrillProgress(saved,{score:completed.score,accuracy,plays:(saved?.plays||0)+1,speed});
     progress.seconds+=seconds; progress.xp+=xp;
     if(!progress.dates.includes(localDate()))progress.dates.push(localDate());
     persist();renderProgress();
@@ -405,7 +459,11 @@ function renderTunerStrings() {
   [...STRINGS].reverse().forEach((midi,index)=>{
     const button=document.createElement('button');button.className=`string-button ${selectedString===midi?'selected':''}`;
     const name=noteFor(frequencyFor(midi));button.innerHTML=`${['E','A','D','G','B','e'][index]}<small>${name.name}${name.octave}</small>`;
-    button.onclick=async()=>{selectedString=midi;renderTunerStrings();await getContext();referenceUntil=context.currentTime+.9;tone(frequencyFor(midi),context.currentTime,.7,.12);};
+    button.onclick=async()=>{
+      selectedString=midi;renderTunerStrings();
+      try {await getContext();referenceUntil=context.currentTime+.9;tone(frequencyFor(midi),context.currentTime,.7,.12);}
+      catch(error){toast(`Áudio indisponível: ${error.message}`);}
+    };
     $('tuner-strings').append(button);
   });
 }
@@ -419,10 +477,15 @@ function updateTuner(pitch) {
   $('tuner-needle').style.background=Math.abs(cents)<8?'#c3ed97':'#c8b8ef';
   $('tuner-feedback').textContent=Math.abs(cents)<8?'No ponto. Bom som!':cents<0?'Som grave · aperte um pouco':'Som agudo · solte um pouco';
 }
-$('tuner-mic').onclick=async()=>{if(stream){stopMic();$('tuner-feedback').textContent='Uma corda por vez.';}else await startMic();};
+$('tuner-mic').onclick=async()=>{if(stream || micRequest){stopMic();$('tuner-feedback').textContent='Uma corda por vez.';}else await startMic();};
 
 $('latency').value=settings.latency;$('latency-value').textContent=`${settings.latency} ms`;$('sensitivity').value=settings.sensitivity;
-function openSettings(){if(running)pauseSession();$('settings-dialog').showModal();}
+function openSettings(){
+  clearTimeout(nextLoop);nextLoop=null;
+  if(running)pauseSession();
+  else if(starting || micRequest){cancelSessionStart();stopMic();}
+  $('settings-dialog').showModal();
+}
 $('settings-open').onclick=openSettings;$('about-settings').onclick=openSettings;
 $('latency').oninput=()=>{$('latency-value').textContent=`${$('latency').value} ms`;};
 $('settings-dialog').addEventListener('close',()=>{
@@ -443,7 +506,7 @@ $('import-progress').onchange=async event=>{
     // Merge best records; importing the same backup twice cannot inflate XP.
     for(const [id,item]of Object.entries(imported.drills)){
       const saved=progress.drills[id];
-      progress.drills[id]=saved?{score:Math.max(saved.score,item.score),accuracy:Math.max(saved.accuracy,item.accuracy),plays:Math.max(saved.plays,item.plays),speed:item.accuracy>saved.accuracy?item.speed:saved.speed}:item;
+      progress.drills[id]=mergeDrillProgress(saved,item);
     }
     progress.seconds=Math.max(progress.seconds,imported.seconds);progress.xp=Math.max(progress.xp,imported.xp);
     progress.dates=[...new Set([...progress.dates,...imported.dates])].sort().slice(-366);
@@ -452,7 +515,7 @@ $('import-progress').onchange=async event=>{
 };
 $('reset-progress').onclick=()=>$('reset-dialog').showModal();
 $('reset-dialog').addEventListener('close',()=>{if($('reset-dialog').returnValue==='confirm'){progress=emptyProgress();persist();renderProgress();toast('Progresso apagado deste navegador.');}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)pauseSession();else stopMic();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)pauseSession();else {cancelSessionStart();clearTimeout(nextLoop);nextLoop=null;stopMic();}}});
 window.addEventListener('pagehide',()=>{stopSession();stopMic();});
 renderProgress();renderTunerStrings();
 if(!storageOK)setTimeout(()=>toast('Não foi possível ler o armazenamento local. Exporte o progresso para guardar seus resultados.'),500);
