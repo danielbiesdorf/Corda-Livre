@@ -119,7 +119,7 @@ test('imported arrangement records render stars and points without inflating rep
   const event={target:{files:[file],value:'backup'}};
   await app.elements.get('import-progress').onchange(event);await app.elements.get('import-progress').onchange(event);
   assert.equal(writes.at(-1).xp,300);assert.equal(writes.at(-1).drills['song-elise-tema'].plays,2);
-  const row=walk(app.elements.get('songs-grid')).find(node=>node.textContent==='3.456 pts · 96% · 50% da velocidade');assert.ok(row);
+  const row=walk(app.elements.get('songs-grid')).find(node=>node.textContent==='3.456 pts · placar anterior · 96% · 50% da velocidade');assert.ok(row);
   assert.ok(walk(app.elements.get('songs-grid')).some(node=>node.attributes['aria-label']==='3 de 3 estrelas'));
 });
 

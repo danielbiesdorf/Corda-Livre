@@ -156,7 +156,7 @@ export function createSession(drill, speed = 1) {
   const beatsPerBar=drill.beatsPerBar??4, pickupBeats=drill.pickupBeats??0;
   const countInBeats=drill.countInBeats??(beatsPerBar-pickupBeats);
   const endBeat=Math.max(drill.beats,...drill.notes.map(note=>note.beat+(note.durationBeats??1)));
-  return { beatSeconds, beatsPerBar, beatUnit:drill.beatUnit??4, pickupBeats, countInBeats, endTime:(countInBeats+endBeat)*beatSeconds, notes: drill.notes.map(note => ({ ...note, time: (note.beat + countInBeats) * beatSeconds, result: null })), score: 0, combo: 0, bestCombo: 0, hits: 0, perfect: 0, errors: [], pendingMisses: [], finished: false };
+  return { speed, assisted:0, beatSeconds, beatsPerBar, beatUnit:drill.beatUnit??4, pickupBeats, countInBeats, endTime:(countInBeats+endBeat)*beatSeconds, notes: drill.notes.map(note => ({ ...note, time: (note.beat + countInBeats) * beatSeconds, result: null })), score: 0, combo: 0, bestCombo: 0, hits: 0, perfect: 0, errors: [], pendingMisses: [], finished: false };
 }
 export function timingWindow(session) { return Math.min(0.3, session.beatSeconds * 0.44); }
 export function judge(session, midi, time, cents = 0) {
@@ -173,7 +173,7 @@ export function judge(session, midi, time, cents = 0) {
   const perfectWindow = Math.min(0.09, session.beatSeconds * 0.18);
   const rating = Math.abs(delta) <= perfectWindow ? 'perfect' : delta < 0 ? 'early' : 'late';
   session.combo++;
-  const points = (rating === 'perfect' ? 100 : 60) + Math.min(50, Math.floor(session.combo / 5) * 10);
+  const points = Math.round(((rating === 'perfect' ? 100 : 60) + Math.min(50, Math.floor(session.combo / 5) * 10))*(session.speed??1));
   Object.assign(note, { result: rating, delta, points });
   session.score += points; session.hits++;
   session.bestCombo = Math.max(session.bestCombo, session.combo);
@@ -325,6 +325,12 @@ export class AttackTracker {
 
 export function mergeDrillProgress(saved, incoming) {
   if (!saved) return { ...incoming };
+  if(incoming.scoringVersion===2){
+    const faster=incoming.accuracy>saved.accuracy||(incoming.accuracy===saved.accuracy&&incoming.speed>saved.speed);
+    const bestScore=saved.scoringVersion===2&&saved.score>incoming.score?saved:incoming;
+    return {score:bestScore.score,accuracy:Math.max(saved.accuracy,incoming.accuracy),plays:Math.max(saved.plays,incoming.plays),speed:faster?incoming.speed:saved.speed,scoringVersion:2,scoreSpeed:bestScore.scoreSpeed??bestScore.speed,...((saved.legacyScore??(saved.scoringVersion===2?null:saved.score))!=null?{legacyScore:saved.legacyScore??saved.score}:{})};
+  }
+  if(saved.scoringVersion===2){const merged=mergeDrillProgress(incoming,saved);return {...merged,plays:Math.max(saved.plays,incoming.plays)};}
   const fasterBest = incoming.accuracy > saved.accuracy || (incoming.accuracy === saved.accuracy && incoming.speed > saved.speed);
   return {
     score: Math.max(saved.score, incoming.score), accuracy: Math.max(saved.accuracy, incoming.accuracy),
@@ -342,7 +348,8 @@ export function sanitizeProgress(value, activities = DRILLS) {
       score: Math.min(1000000, Math.max(0, Math.floor(Number(item.score) || 0))),
       accuracy: Math.min(100, Math.max(0, Number(item.accuracy) || 0)),
       plays: Math.min(100000, Math.max(0, Math.floor(Number(item.plays) || 0))),
-      speed: Math.min(1.5, Math.max(0.5, Number(item.speed) || 1))
+      speed: Math.min(item.scoringVersion===2?2:1.5, Math.max(item.scoringVersion===2?.1:.5, Number(item.speed) || 1)),
+      ...(item.scoringVersion===2?{scoringVersion:2,scoreSpeed:Math.min(2,Math.max(.1,Number(item.scoreSpeed)||Number(item.speed)||1)),...(Number.isFinite(item.legacyScore)?{legacyScore:Math.min(1000000,Math.max(0,Math.floor(item.legacyScore)))}:{})}:{})
     };
   }
   const dates = Array.isArray(value.dates) ? [...new Set(value.dates.filter(d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)))].slice(-366) : [];
@@ -353,4 +360,13 @@ export function measureAt(session, absoluteBeat) {
   const relative=absoluteBeat-session.countInBeats-session.pickupBeats;
   const phase=((relative%session.beatsPerBar)+session.beatsPerBar)%session.beatsPerBar;
   return {pulse:phase+1,boundary:Math.abs(phase)<1e-8,number:relative>=0?Math.floor(relative/session.beatsPerBar)+1:0};
+}
+
+
+export function judgeAssisted(session,note,midi,cents=0){
+  if(!note||note.result||note.midi!==midi||!Number.isFinite(cents)||Math.abs(cents)>45)return null;
+  const previousBest=session.bestCombo;session.combo=0;const result=judge(session,midi,note.time,cents);if(!result)return null;
+  if(result.rating==='perfect')session.perfect--;
+  const points=Math.round(50*(session.speed??1));session.score+=points-result.points;session.combo=0;session.assisted=(session.assisted||0)+1;session.bestCombo=previousBest;session.errors.pop();
+  Object.assign(note,{result:'assisted',points,delta:null});return {...result,rating:'assisted',points,delta:null};
 }

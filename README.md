@@ -107,3 +107,7 @@ A prática de Für Elise completa abre em **65%**, por causa das passagens rápi
 ## Testar a entrada de áudio
 
 Abra ⚙ → Entrada de áudio, escolha o microfone/interface e clique em Testar entrada. O medidor distingue ausência de sinal, volume baixo e som recebido sem nota estável. Use Pronto para guardar a escolha; cancelar encerra o teste e mantém as preferências anteriores. Para entrada muito baixa, há sensibilidade Muito alta. O teste é local e não grava áudio nem pontua.
+
+## Calibração e controles de treino
+
+Em ⚙ há Calibrar automaticamente: cinco sinais curtos estimam atraso acústico e sensibilidade, com recusa de resultados sem confiança. Na prática, há preparação de 0–30 s (padrão 5), velocidade de 10–200%, modo Esperar pela nota e seleção/repetição de partes. Pontos usam o fator da velocidade; resultados guiados e por seção ficam separados. Veja docs/calibration-and-practice.md.

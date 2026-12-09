@@ -77,3 +77,7 @@ A prática de Für Elise completa abre em **65%**, por causa das passagens rápi
 ## Entrada e ataques: rodada de revisão
 
 Contrato em docs/audio-input-contract.md. detectPitch adiciona span; AttackTracker.update aceita samples/sampleRate opcionais; findOnsets e ATTACK_LIMITS são exportados. O controlador usa os seis argumentos. settings.v1 adiciona inputDeviceId local, padrão vazio. Novos controles audio-input-options/input-device/input-test e painéis input-settings/input-tuner/input-practice são instalados pelo controlador, sem alterar arquivos do Claude. judge rejeita reutilizar/retroceder um instante de ataque já aceito.
+
+## Calibração e opções de treino
+
+Contratos: docs/calibration-contract.md e docs/practice-controls-contract.md. Novos módulos src/calibration.mjs e src/practice.mjs; build com seis módulos incorporados. IDs de apresentação seguem o prompt visual do Claude, com #score-multiplier adicional. judgeAssisted é aditivo e notas recuperadas têm result=assisted, sem perfeito/erro temporal. createSession guarda speed e assisted; pontos usam speed. sanitizeProgress aceita os campos opcionais scoringVersion=2, scoreSpeed e legacyScore, com percentuais de 10–200% para o formato ponderado. O catálogo de prática inclui IDs derivados de partes/modo; não substituir os IDs base existentes.

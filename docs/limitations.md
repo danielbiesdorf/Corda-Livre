@@ -31,3 +31,7 @@
 - Importação MusicXML/MXL requer PowerShell 7 só durante a conversão. Aceita uma parte/pauta, repetições simples e compasso/andamento constantes. Mudanças de compasso/tempo, saltos e repetições aninhadas são recusados; acordes/ornamentos são simplificados com relatório. Não lê Guitar Pro, MIDI, ASCII ou links de sites. Revisão musical, de digitação e da licença de cada fonte continua necessária.
 
 - Peças rápidas: AttackTracker usa estimativas de onset com limite de 70 ms e recebe o buffer no controlador. Isso melhora testes sintetizados, sem certificar precisão em instrumento real. Für Elise mantém prática inicial em 65%; misturas por oitava e cordas ainda soando continuam ambíguas.
+
+## Atualização: calibração e partes
+
+Calibração acústica automática e seleção de partes já foram implementadas nesta branch. A correlação mede o loop completo, não o atraso isolado de notas/entrada, e pode falhar com fones, interfaces sem retorno ou eco forte. Calibração física completa ainda não validada nesta rodada; não extrapolar os testes sintéticos. Partes são divisões de treino alinhadas às barras da linha do tempo, não análise formal da composição. Modo guiado tem resultados separados; notas recuperadas não certificam ritmo.

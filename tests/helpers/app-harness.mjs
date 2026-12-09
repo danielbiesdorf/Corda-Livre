@@ -67,7 +67,7 @@ export function startApp(protocol='file:',options={}) {
     addEventListener:(name,fn)=>events[name]=fn};
   const sandbox={document,location:{protocol},window:{addEventListener(){},scrollTo(){}},matchMedia:()=>({matches:false}),
     atob:value=>Buffer.from(value,'base64').toString('binary'),
-    localStorage:{getItem:()=>null,setItem(){}},
+    localStorage:{getItem:key=>key==='cordalivre.settings.v1'?JSON.stringify({preparationSeconds:0,...options.settings}):null,setItem(){}},
     navigator:{mediaDevices:{getUserMedia(constraints){requests.push(constraints);return options.getUserMedia ? options.getUserMedia(constraints) : Promise.resolve(fakeStream());}}},
     AudioContext:function(){return context;},
     setTimeout(fn){const id=++nextId;timeouts.set(id,fn);return id;},clearTimeout:id=>timeouts.delete(id),

@@ -39,3 +39,7 @@ P1: loop por compassos/trecho e navegação em peças longas; comparação por e
 P2: ampliar a coleção com arquivos individualmente autorizados e revisados; expandir suporte MusicXML por casos reais (mudanças de andamento/compasso, vozes e ornamentação), sem converter silenciosamente o que não é representável. Importador em lote inicial já existe; integrações Cifra Club/Ultimate Guitar e acordes simultâneos continuam pendentes de contrato e direitos.
 
 P0 adicional: adaptar e validar o reconhecimento de ataques rápidos antes de prometer avaliação de peças a qualquer velocidade. O bloqueio atual de 160 ms limita 67 intervalos da Für Elise completa a 100%; 50%/65% é a orientação de prática atual. Revisar falsos ataques, notas repetidas, mudança de altura e janela de julgamento com a subdivisão antes de reduzir o bloqueio.
+
+## Após calibração e controles de treino
+
+Implementados: calibração por sinais locais com confiança, preparação configurável, percentuais livres, espera pela nota, partes e placar ponderado. P0 restante: validar o loop acústico e os ataques rápidos com instrumento/entrada físicos, repetindo o roteiro da revisão. P1: revisão musical das divisões automáticas e revisão independente do novo diff; integrar o refinamento visual do Claude após conferir o conjunto.

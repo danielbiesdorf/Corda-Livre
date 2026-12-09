@@ -66,3 +66,9 @@ createSession calcula a contagem com o compasso e a anacruse e define endTime a 
 content/collection.json é o manifesto por fonte/arranjo, com revisão, licença, hash, pauta e parâmetros musicais. scripts/import-musicxml.mjs executa o leitor .NET scripts/read-musicxml.ps1 em PowerShell 7, sem avaliar XML ou extrair ZIP no disco. scripts/lib/adapt-score.mjs expande repetições, reduz a monofonia e sugere posições. content/imported/ guarda dados e auditoria; --activate gera src/imported-repertoire.mjs somente de itens revisados. Nenhum desses passos é executado pelo app ou pelo build normal.
 
 O catálogo gerado só contém literais JSON. Build o incorpora antes de repertoire, com tratamento de texto e fechamento de script; títulos externos são texto nos cards e escapados nas telas que usam innerHTML. scripts/sync-steel-samples.mjs lista posições ausentes; --download incorpora gravações CC0 fixadas em commit. Cobertura/hash são verificados antes de gerar HTML. Limites e comandos em docs/importing-musicxml.md.
+
+## Calibração e treino configurável
+
+src/calibration.mjs gera o chirp, reúne buffers com cobertura e mede retornos por correlação normalizada a 6 kHz; rejeita retornos ausentes/ambíguos, dispersão e faixas incompatíveis. O controlador agenda cinco sinais em AudioContext.currentTime e libera PCM/fontes ao concluir ou cancelar. Metadados opcionais vão para settings.v1, sem áudio persistido.
+
+src/practice.mjs define partes alinhadas às barras, clones rebasedos, IDs por seção/modo e percentuais livres. O empacotador incorpora seis módulos próprios. A preparação desloca startTime antes da contagem musical. O modo guiado congela elapsed() no alvo e suspende o agendador, mantendo a captura; a nota recuperada usa judgeAssisted e o relógio é realinhado na retomada. Progresso v1 valida o catálogo ampliado; scoringVersion=2 identifica os placares ponderados, com legacyScore preservando o anterior.
