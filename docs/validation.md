@@ -16,6 +16,9 @@ Migração de 2026-12-09, Windows, Node.js v26.13.1 e Git 2.56.1.windows.1.
 | Começar a praticar | Aprovado na navegação | Clique abriu Encontre o pulso |
 | Exploração sem microfone | Aprovada | Início entrou em andamento; pausa mostrou Em pausa e Continuar |
 | Console do navegador | Sem erros/avisos observados | Consulta após os fluxos acima em localhost:3790 |
+| Checkout novo sem dist/ | Aprovado | Worktree codex/core iniciou sem artefatos; npm test gerou o build e passou nos 15 testes |
+| Arquivos gerados no Git | Excluídos | git check-ignore confirmou os dois HTMLs; git status ficou limpo após o build |
+| Origens após migração | Preservadas | Nova conferência SHA-256 dos 18 arquivos em cada origem, sem diferenças |
 
 O iniciador foi testado com --no-open para usar a automação de navegador disponível; não se declara teste do lançamento automático no navegador padrão do Windows. A captura de microfone não foi ativada durante esta migração.
 
