@@ -96,3 +96,7 @@ Conferência adicional no navegador real após o ajuste: Praticar abriu em 65% /
 ## Revisão de ataques rápidos e diagnóstico — 2026-12-09
 
 109 testes aprovados, zero falhas/skips neste Windows. Detalhes, achados e comparação com gravações em docs/fast-attacks-review.md. A captura de entrada Realtek e o medidor foram exercitados no Chromium a 48 kHz, sem gravação persistida. O usuário confirmou reconhecimento de notas após atualizar. Ataques rápidos e latência com instrumento físico ainda não foram medidos.
+
+## Revisão e merge visual — 2026-12-10
+
+Entrega Claude 4bb3300 revisada contra ed121d3 e o conteúdo já integrado em e6e02e3/6c3eab6. npm test executado novamente: 126 aprovados, zero falhas e zero skips, incluindo build. O conflito de CSS por cherry-pick anterior foi resolvido preservando o estado testado; antes do registro documental, o merge não alterava conteúdo. Detalhes e limites em docs/practice-polish-review.md. Sem novo ensaio físico de instrumento, sem push e sem alteração da main por esta rodada.
