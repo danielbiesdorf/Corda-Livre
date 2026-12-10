@@ -270,6 +270,7 @@ async function startMic() {
       inputDescription=(track.label||'Entrada permitida pelo navegador')+' · '+Math.round(context.sampleRate)+' Hz';
       inputStartedAt=context.currentTime;inputLastDraw=-Infinity;inputPeak=0;silentFrames=0;
       if($('input-test'))$('input-test').textContent=testingInput?'Parar teste':'Testar entrada';
+      $('input-test')?.setAttribute('aria-pressed',String(testingInput));
       refreshInputDevices();
       $('mic-led').classList.add('on'); $('mic-status').textContent = 'Microfone ativo'; $('tuner-mic').textContent = 'Desligar microfone';
       const samples = new Float32Array(meter.fftSize);
@@ -306,7 +307,7 @@ function stopMic() {
   stream = null; source = null; analyser = null;
   releaseCapture(captured, input);
   micPitch = null; tracker = new AttackTracker();testingInput=false;
-  if($('input-test'))$('input-test').textContent='Testar entrada';
+  if($('input-test')){$('input-test').textContent='Testar entrada';$('input-test').setAttribute('aria-pressed','false');}
   renderInputState('desligada','Entrada desligada. Teste o microfone nas configurações.');
   $('mic-led').classList.remove('on'); $('mic-status').textContent = 'Microfone desligado'; $('tuner-mic').textContent = 'Ativar microfone';
   $('detected-note').textContent = 'Aguardando uma nota';
@@ -577,7 +578,7 @@ function submitNote(midi, time, cents) {
     if(target&&(waitingNote||time>target.time+timingWindow(session)||(Math.abs(time-target.time)<=timingWindow(session)&&(midi!==target.midi||Math.abs(cents)>45)))){
       enterNoteWait(target);const assisted=judgeAssisted(session,target,midi,cents);
       if(!assisted)return;waitingNote=null;startTime=context.currentTime-target.time;lastScheduledBeat=Math.floor(target.time/session.beatSeconds);
-      setFeedback('Nota encontrada','+'+assisted.points+' pontos · retomando sem avaliar o ritmo dessa nota.','assisted');flash={at:target.time,kind:'assisted'};updateScore();return;
+      setFeedback('Nota encontrada','+'+assisted.points+' pontos · retomando sem avaliar o ritmo dessa nota.','recovered');flash={at:target.time,kind:'assisted'};updateScore();return;
     }
   }
   const result = judge(session, midi, time, cents);
@@ -617,11 +618,11 @@ function tick() {
   else updateScore();
   const missed = consumeMisses(session);
   if (missed.length) { setFeedback('Passou', 'Siga para a próxima nota.', 'miss'); flash = { at: time, kind: 'miss' }; updateScore(); }
-  if(waitingNote){setFeedback('Sua vez · sem pressa',noteFor(frequencyFor(waitingNote.midi)).name+' · corda '+(waitingNote.string+1)+', casa '+waitingNote.fret);}
-  else if(time<0){setFeedback('Prepare-se: '+Math.ceil(-time)+' s','Pegue a palheta e posicione as mãos.');}
+  if(waitingNote){setFeedback('Sua vez · sem pressa',noteFor(frequencyFor(waitingNote.midi)).name+' · corda '+(waitingNote.string+1)+', casa '+waitingNote.fret,'waiting');}
+  else if(time<0){setFeedback(String(Math.ceil(-time)),'Prepare-se · pegue a palheta e posicione as mãos.','prep');}
   else if (time < session.countInBeats * session.beatSeconds) {
     const count = Math.max(1, session.countInBeats - Math.floor(Math.max(0,time) / session.beatSeconds));
-    setFeedback(String(count), 'Prepare-se · conte os pulsos');
+    setFeedback(String(count), 'Prepare-se · conte os pulsos','count');
   } else if (previewing) {
     const note = nextUnplayed(time);
     setFeedback('Ouça o pulso', note ? noteFor(frequencyFor(note.midi)).name + ' · corda ' + (note.string + 1) + ', casa ' + note.fret : 'Últimas notas do exercício.');
@@ -785,9 +786,9 @@ $('tuner-mic').onclick=async()=>{if(stream || micRequest){stopMic();$('tuner-fee
 function installVisualOptions() {
   const form=$('settings-dialog').querySelector?.('form');
   if(!form)return;
-  const group=document.createElement('fieldset');group.id='tab-visual-options';
-  group.style.cssText='border:0;border-top:1px solid #485547;margin:24px 0 0;padding:20px 0 0';
-  group.innerHTML=`<legend style="padding:0 8px;font-weight:600">Visualização da tablatura</legend>
+  const group=document.createElement('fieldset');group.id='tab-visual-options';group.className='settings-group';
+  
+  group.innerHTML=`<legend >Visualização da tablatura</legend>
     <label class="field-label" for="tab-notation">Nas notas, mostrar<select id="tab-notation"><option value="fret">Número da casa</option><option value="letters">Casa + letra · 3 · G</option><option value="solfege">Casa + nome · 3 · Sol</option></select></label>
     <label class="field-label" for="tab-subdivisions">Dividir cada pulso em<select id="tab-subdivisions"><option value="1">1 · pulsos</option><option value="2">2 · ta di</option><option value="4">4 · ta ka di mi</option></select></label>
     <label class="check-label"><input id="tab-motion-guide" type="checkbox">Bolinha-guia com trajetória pontilhada</label>
@@ -795,9 +796,9 @@ function installVisualOptions() {
   form.insertBefore(group,form.querySelector('button[value="save"]'));
   syncVisualOptions();
   const card=$('tab-wrap').parentElement;
-  const legend=document.createElement('div');legend.id='finger-legend';
-  legend.style.cssText='display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px;padding:12px 16px;border:1px solid #394b40;border-radius:12px;margin-top:12px;background:#18231d';
-  legend.innerHTML='<strong>Cor = dedo</strong>'+FINGER_STYLES.map(item=>`<span style="color:${item.color}">${item.finger} · ${item.label}</span>`).join('')+'<span style="color:#bbcbbf">Cauda = duração sugerida · ⚙ muda a leitura</span>';
+  const legend=document.createElement('div');legend.id='finger-legend';legend.className='finger-legend';
+  
+  legend.innerHTML='<strong>Cor = dedo</strong>'+FINGER_STYLES.map(item=>`<span class="finger finger-${item.finger}">${item.finger} · ${item.label}</span>`).join('')+'<span>Cauda = duração sugerida · ⚙ muda a leitura</span>';
   card.insertAdjacentElement('afterend',legend);
 }
 function syncVisualOptions() {
@@ -855,23 +856,23 @@ if(!storageOK)setTimeout(()=>toast('Não foi possível ler o armazenamento local
 
 
 function inputWidget(prefix){
-  const panel=document.createElement('div');panel.className='input-diagnostics';panel.id=prefix+'-panel';panel.style.cssText='padding:12px 16px;margin:12px 0;border:1px solid #394b40;border-radius:12px;background:#18231d;text-align:left';
+  const panel=document.createElement('div');panel.className='input-diagnostics';panel.id=prefix+'-panel';
   const title=document.createElement('strong');title.textContent='Sinal da entrada';
-  const meter=document.createElement('meter');meter.id=prefix+'-meter';meter.min=-90;meter.max=0;meter.value=-90;meter.setAttribute('aria-label','Nível da entrada em dBFS');meter.style.cssText='display:block;width:100%;height:18px;margin:8px 0';
-  const status=document.createElement('p');status.id=prefix+'-status';status.style.cssText='margin:4px 0';
-  const detail=document.createElement('small');detail.id=prefix+'-detail';detail.style.cssText='display:block;overflow-wrap:anywhere';
+  const meter=document.createElement('meter');meter.id=prefix+'-meter';meter.min=-90;meter.max=0;meter.value=-90;meter.setAttribute('aria-label','Nível da entrada em dBFS');
+  const status=document.createElement('p');status.id=prefix+'-status';
+  const detail=document.createElement('small');detail.id=prefix+'-detail';
   const settingsButton=document.createElement('button');settingsButton.type='button';settingsButton.className='text-button';settingsButton.textContent='Escolher / testar entrada';settingsButton.onclick=openSettings;
   panel.append(title,meter,status,detail);if(prefix!=='input-settings')panel.append(settingsButton);return panel;
 }
 function installInputControls(){
-  const group=document.createElement('fieldset');group.id='audio-input-options';group.style.cssText='padding:12px;margin:16px 0;border:1px solid #394b40;border-radius:12px';
+  const group=document.createElement('fieldset');group.id='audio-input-options';group.className='settings-group';
   const legend=document.createElement('legend');legend.textContent='Entrada de áudio';
   const label=document.createElement('label');label.className='field-label';label.textContent='Microfone ou interface';
   const select=document.createElement('select');select.id='input-device';label.append(select);
   const button=document.createElement('button');button.id='input-test';button.type='button';button.className='secondary';button.textContent='Testar entrada';
   const help=document.createElement('p');help.className='small-copy';help.textContent='Escolha a entrada e teste antes de tocar. Permita o microfone para mostrar os nomes. O teste é local, sem gravação ou pontuação. Use Pronto para guardar a escolha.';
   group.append(legend,label,button,help,inputWidget('input-settings'));
-  const sensitivity=$('sensitivity');const anchor=sensitivity.closest?.('label')||sensitivity;anchor.insertAdjacentElement?.('afterend',group);
+  const sensitivity=$('sensitivity'),form=$('settings-dialog').querySelector?.('form'),heading=form?.querySelector('.dialog-heading');if(heading)heading.insertAdjacentElement('afterend',group);else sensitivity.insertAdjacentElement?.('afterend',group);
   const tunerPanel=inputWidget('input-tuner'),practicePanel=inputWidget('input-practice');
   if($('tuner-mic').insertAdjacentElement)$('tuner-mic').insertAdjacentElement('afterend',tunerPanel);else $('view-tuner').append(tunerPanel);
   const card=$('tab-wrap').closest?.('.game-card');if(card)card.insertAdjacentElement('afterend',practicePanel);else $('view-practice').append(practicePanel);
@@ -904,7 +905,7 @@ function renderInputState(state,message,db=-90,detail=''){
   for(const prefix of ['input-settings','input-tuner','input-practice']){
     const meter=$(prefix+'-meter'),status=$(prefix+'-status'),info=$(prefix+'-detail');
     if(meter)meter.value=db;
-    if(status){status.textContent=message;status.dataset.state=state;}
+    if(status){status.textContent=prefix==='input-settings'&&state==='desligada'?'Clique em Testar entrada e toque uma corda solta.':message;status.dataset.state=state;}
     if(info)info.textContent=detail;
   }
 }
@@ -938,7 +939,7 @@ function showCalibrationSaved(){
 function releaseCalibrationSounds(job){for(const sound of job.sounds||[]){try{sound.stop();}catch{}try{sound.disconnect();}catch{}}job.sounds=[];}
 function unlockCalibration(){
   for(const id of ['input-device','sensitivity','latency'])if($(id))$(id).disabled=false;
-  if($('calibrate-input'))$('calibrate-input').textContent='Calibrar automaticamente';
+  if($('calibrate-input')){$('calibrate-input').textContent='Calibrar automaticamente';$('calibrate-input').setAttribute('aria-busy','false');}
 }
 function cancelAcousticCalibration(){
   const job=acousticCalibration;if(!job)return;acousticCalibration=null;releaseCalibrationSounds(job);unlockCalibration();
@@ -946,7 +947,7 @@ function cancelAcousticCalibration(){
 }
 async function startAcousticCalibration(){
   stopMic();const job={sounds:[],capture:null,finishing:false};acousticCalibration=job;testingInput=true;
-  $('calibrate-input').textContent='Cancelar calibração';$('calibration-status').textContent='Abrindo a entrada selecionada…';
+  $('calibrate-input').textContent='Cancelar calibração';$('calibrate-input').setAttribute('aria-busy','true');$('calibration-status').dataset.state='busy';$('calibration-status').textContent='Abrindo a entrada selecionada…';
   for(const id of ['input-device','sensitivity','latency'])$(id).disabled=true;
   try{
     const started=await startMic();if(acousticCalibration!==job)return;
@@ -969,17 +970,17 @@ function finishAcousticCalibration(job){
   acousticCalibration=null;releaseCalibrationSounds(job);unlockCalibration();stopMic();
   if(!result.ok){
     const messages={'not-heard':'Não ouvimos os sinais com confiança. Use alto-falantes ou ajuste manualmente; com fones/interface direta o retorno pode não existir.',coverage:'A captura teve interrupções. Mantenha a aba aberta e tente novamente.',unstable:'O atraso variou demais entre os sinais. Tente sem Bluetooth e com menos eco.',range:'O atraso medido excede 400 ms, fora do ajuste disponível. Tente uma conexão com fio.',analysis:'Não foi possível analisar o retorno.'};
-    $('calibration-status').textContent=(messages[result.reason]||'Calibração sem resultado confiável.')+' Nenhum ajuste foi aplicado.';return;
+    $('calibration-status').dataset.state='erro';$('calibration-status').textContent=(messages[result.reason]||'Calibração sem resultado confiável.')+' Nenhum ajuste foi aplicado.';return;
   }
   $('latency').value=String(result.latency);$('latency-value').textContent=result.latency+' ms';$('sensitivity').value=String(result.sensitivity);
   calibrationDraft={method:1,latency:result.latency,sensitivity:result.sensitivity,inputDeviceId:$('input-device').value,confidence:result.confidence,spreadMs:result.spreadMs,measuredAt:new Date().toISOString(),sampleRate:context.sampleRate};
-  $('calibration-status').textContent='Resultado: atraso acústico ~'+Math.round(result.delayMs)+' ms · confiança '+result.confidence+' · variação '+Math.round(result.spreadMs)+' ms. Sensibilidade ajustada pelo ruído ambiente.'+(result.noisy?' Há bastante ruído; aproxime a entrada e repita.':'')+' Use Pronto para guardar. Refaça se mudar o equipamento; o ritmo ainda pode precisar de ajuste fino.';
+  $('calibration-status').dataset.state='ok';$('calibration-status').textContent='Resultado: atraso acústico ~'+Math.round(result.delayMs)+' ms · confiança '+result.confidence+' · variação '+Math.round(result.spreadMs)+' ms. Sensibilidade ajustada pelo ruído ambiente.'+(result.noisy?' Há bastante ruído; aproxime a entrada e repita.':'')+' Use Pronto para guardar. Refaça se mudar o equipamento; o ritmo ainda pode precisar de ajuste fino.';
 }
 
 
 function enterNoteWait(note){
   if(waitingNote===note)return;waitingNote=note;session.combo=0;clearTimeout(nextLoop);nextLoop=null;silenceSounds();
-  setFeedback('Sua vez · sem pressa',noteFor(frequencyFor(note.midi)).name+' · corda '+(note.string+1)+', casa '+note.fret);updateScore();
+  setFeedback('Sua vez · sem pressa',noteFor(frequencyFor(note.midi)).name+' · corda '+(note.string+1)+', casa '+note.fret,'waiting');updateScore();
 }
 function setPracticeSpeed(speed){
   lastPracticeSpeed=speed;const select=$('speed'),value=String(speed);const existing=Array.from(select.options||select.children).some(option=>option.value===value);
@@ -988,15 +989,15 @@ function setPracticeSpeed(speed){
 }
 function lockPracticeOptions(locked){for(const id of ['speed-custom','prep-seconds','wait-for-note','practice-section'])if($(id))$(id).disabled=locked;}
 function installPracticeOptions(){
-  const panel=document.createElement('div');panel.id='practice-options';panel.className='practice-options';panel.style.cssText='display:flex;gap:12px;flex-wrap:wrap;padding:12px 0;align-items:end';
-  const field=(text,input)=>{const label=document.createElement('label');label.className='practice-field';label.textContent=text;label.style.cssText='display:flex;flex-direction:column;gap:6px';label.append(input);panel.append(label);};
-  const preparation=document.createElement('input');preparation.id='prep-seconds';preparation.type='number';preparation.min='0';preparation.max='30';preparation.step='1';preparation.value=String(settings.preparationSeconds);field('Preparar por (s)',preparation);
+  const panel=document.createElement('div');panel.id='practice-options';panel.className='practice-options';panel.setAttribute('role','group');panel.setAttribute('aria-label','Opções de treino');
+  const field=(text,input)=>{const label=document.createElement('label');label.className='practice-field';label.textContent=text;label.append(input);panel.append(label);};
+  const preparation=document.createElement('input');preparation.id='prep-seconds';preparation.type='number';preparation.min='0';preparation.max='30';preparation.step='1';preparation.value=String(settings.preparationSeconds);field('Preparar (s)',preparation);
   const speed=document.createElement('input');speed.id='speed-custom';speed.type='number';speed.min='10';speed.max='200';speed.step='1';speed.value='100';field('Velocidade (%)',speed);
-  const section=document.createElement('select');section.id='practice-section';field('Trecho para praticar',section);
-  const wait=document.createElement('input');wait.title='Esperar pela nota atua na prática com microfone; prévia e exploração são modos separados.';wait.id='wait-for-note';wait.type='checkbox';field('Esperar pela nota correta',wait);
-  const points=document.createElement('small');points.id='score-multiplier';points.className='practice-field';panel.append(points);
+  const section=document.createElement('select');section.id='practice-section';field('Parte',section);
+  const wait=document.createElement('input');wait.title='Esperar pela nota atua na prática com microfone; prévia e exploração são modos separados.';wait.id='wait-for-note';wait.type='checkbox';field('Esperar nota',wait);
+  const points=document.createElement('small');points.id='score-multiplier';points.className='small-copy';const bpm=document.querySelector('.bpm-display');(bpm||panel).append(points);
   const toolbar=document.querySelector('.practice-toolbar');if(toolbar.insertAdjacentElement)toolbar.insertAdjacentElement('afterend',panel);else toolbar.append(panel);
-  const results=document.createElement('div');results.id='section-progress';results.className='section-progress';results.style.cssText='padding:12px 0;display:flex;flex-wrap:wrap;gap:12px';$('view-practice').append(results);
+  const results=document.createElement('div');results.id='section-progress';results.className='section-progress';const practiceView=$('view-practice'),inputPanel=$('input-practice-panel'),fingerLegend=$('finger-legend');if(inputPanel&&practiceView.insertBefore){if(fingerLegend)practiceView.insertBefore(fingerLegend,inputPanel);practiceView.insertBefore(results,inputPanel);}else practiceView.append(results);
   preparation.onchange=()=>{const value=Number(preparation.value);if(!Number.isFinite(value)||value<0||value>30){toast('Use de 0 a 30 segundos de preparação.');preparation.value=String(settings.preparationSeconds);return;}settings.preparationSeconds=Math.round(value);preparation.value=String(settings.preparationSeconds);try{localStorage.setItem(SETTINGS,JSON.stringify(settings));}catch{}};
   speed.oninput=()=>{const value=Number(speed.value);if(Number.isFinite(value)&&value>=10&&value<=200){setPracticeSpeed(customSpeed(value));$('speed').onchange();}};
   speed.onchange=()=>{try{setPracticeSpeed(customSpeed(speed.value));$('speed').onchange();}catch(error){toast(error.message);speed.value=String(Math.round(Number($('speed').value)*100));}};
@@ -1015,11 +1016,11 @@ function renderSectionProgress(){
   const panel=$('section-progress');if(!panel)return;panel.replaceChildren();
   for(const section of practiceSections(baseSelected)){
     const activity=practiceActivity(baseSelected,section.id),saved=progress.drills[practiceRecordId(activity,practiceWait)];
-    const row=document.createElement('div');row.style.cssText='padding:10px;border:1px solid #394b40;border-radius:10px';row.dataset.section=section.id;
+    const row=document.createElement('button');row.type='button';row.className='section-chip';row.dataset.section=section.id;row.dataset.state=saved?(saved.accuracy>=80?'done':'practice'):'untrained';if(practiceWait)row.dataset.mode='guided';if(selected.sectionId===section.id)row.setAttribute('aria-current','true');
     const label=document.createElement('strong');label.textContent=section.name+(selected.sectionId===section.id?' · selecionada':'');
-    const record=document.createElement('p');record.textContent=saved?Math.round(saved.accuracy)+'% · '+fmt(saved.score)+' pts · '+Math.round(saved.speed*100)+'% da velocidade'+(saved.scoringVersion!==2?' · placar anterior':'')+(practiceWait?' · guiado':' · no ritmo'):'Ainda não treinada';
-    const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Treinar '+section.name;button.onclick=()=>openDrill(baseSelected,section.id,Number($('speed').value),practiceWait);
-    row.append(label,record,button);panel.append(row);
+    const record=document.createElement('small');record.textContent=saved?Math.round(saved.accuracy)+'% · '+fmt(saved.score)+' pts · '+Math.round(saved.speed*100)+'% da velocidade'+(saved.scoringVersion!==2?' · placar anterior':'')+(practiceWait?' · guiado':' · no ritmo'):'Ainda não treinada';
+    row.title='Treinar somente '+section.name;row.setAttribute('aria-label','Treinar '+section.name+' · '+record.textContent);row.onclick=()=>openDrill(baseSelected,section.id,Number($('speed').value),practiceWait);
+    row.append(label,record);panel.append(row);
   }
 }
 

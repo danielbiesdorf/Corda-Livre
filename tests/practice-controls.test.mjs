@@ -33,9 +33,9 @@ test('new weighted records preserve legacy scores without comparing incomparable
 });
 test('preparation waits before the musical count and a pause preserves the remaining preparation',async()=>{
   const app=startApp('http:',{settings:{preparationSeconds:5}});app.elements.get('continue-button').click();await app.elements.get('play-button').click();tick(app,2);
-  assert.match(app.elements.get('game-feedback').textContent,/Prepare-se: 4 s/);assert.equal(app.elements.get('speed-custom').disabled,true);
-  app.elements.get('pause-button').click();app.context.currentTime=20;await app.elements.get('play-button').click();tick(app,20);assert.match(app.elements.get('game-feedback').textContent,/Prepare-se: 4 s/);
-  tick(app,24);assert.doesNotMatch(app.elements.get('game-feedback').textContent,/Prepare-se:/);app.elements.get('pause-button').click();
+  assert.equal(app.elements.get('game-feedback').textContent,'4');assert.match(app.elements.get('game-feedback').className,/prep/);assert.equal(app.elements.get('speed-custom').disabled,true);
+  app.elements.get('pause-button').click();app.context.currentTime=20;await app.elements.get('play-button').click();tick(app,20);assert.equal(app.elements.get('game-feedback').textContent,'4');assert.match(app.elements.get('game-feedback').className,/prep/);
+  tick(app,24);assert.doesNotMatch(app.elements.get('game-feedback').className,/prep/);app.elements.get('pause-button').click();
 });
 test('custom speed controls keep transport, BPM and pause restart in sync',async()=>{
   const app=startApp('http:');app.elements.get('continue-button').click();const custom=app.elements.get('speed-custom');custom.value='73';custom.onchange();assert.equal(app.elements.get('speed').value,'0.73');assert.equal(app.elements.get('bpm-value').textContent,44);

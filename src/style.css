@@ -216,3 +216,29 @@ meter[id$="-meter"]::-moz-meter-bar{background:var(--accent)}
   .practice-toolbar .practice-options,.practice-toolbar #practice-options{border:0;padding:0;margin:0;background:none;min-height:0}
 }
 @media(min-width:601px){#view-practice:has(#practice-options:not([hidden])) .tab-wrap{height:clamp(250px,calc(100vh - 426px),380px)}}
+
+
+/* Integration of the controller classes proposed in Claude's handoff. */
+.settings-group{min-width:0;border:1px solid var(--outline-soft);border-radius:14px;padding:12px 16px;margin:10px 0;background:var(--surface-low)}
+.settings-group select{max-width:100%;width:100%;min-width:0}
+.finger-legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.78rem;padding:10px 14px;border:1px solid var(--outline-soft);border-radius:12px;margin:10px 0;background:var(--surface-low)}
+.finger-0{color:var(--finger-0)}.finger-1{color:var(--finger-1)}.finger-2{color:var(--finger-2)}.finger-3{color:var(--finger-3)}.finger-4{color:var(--finger-4)}
+.input-diagnostics{padding:10px 14px;margin:10px 0;border:1px solid var(--outline-soft);border-radius:12px;background:var(--surface-low);min-width:0}
+.input-diagnostics [id$="-detail"]{overflow-wrap:anywhere}
+#input-settings-panel{grid-template-columns:auto minmax(80px,1fr)}
+#input-settings-panel>[id$="-status"],#input-settings-panel>[id$="-detail"]{grid-column:1/-1}
+#input-settings-panel>meter{width:100%;height:16px}
+#prep-seconds,#speed-custom{width:4.8em}
+#score-multiplier{display:block;font-size:.68rem;line-height:1.4;margin-top:2px;max-width:280px}
+#section-progress>.section-chip{flex-direction:column;align-items:flex-start;gap:3px;border-radius:12px;flex:1 1 160px;position:relative}
+.section-chip::before{position:absolute;right:10px;top:8px}
+.section-chip small{font-size:.7rem;font-weight:400}
+.game-status.count,.game-status.prep{min-height:2.6rem}
+
+/* Keep the added practice controls and score multiplier within a laptop screen. */
+.practice-toolbar{column-gap:14px;row-gap:8px}
+.practice-toolbar>label:first-child select{max-width:165px}
+#score-multiplier{max-width:150px}
+@media(min-width:601px){#view-practice .practice-heading{margin-bottom:8px}main:has(#view-practice:not([hidden])) .topbar{margin-bottom:6px}#view-practice:has(#practice-options:not([hidden])) .tab-wrap{height:clamp(230px,calc(100vh - 438px),380px)}}
+
+@media(min-width:601px) and (max-height:700px){#view-practice .practice-heading .eyebrow{display:none}#view-practice .practice-heading h1{font-size:1.35rem}}
