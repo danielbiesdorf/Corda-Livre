@@ -4,7 +4,7 @@ Base: `91e2137`, branch `codex/practice-visuals`. Design: Claude `54e574b`, apó
 
 ## Proposta de estrutura e estilos
 
-O controlador instala temporariamente o HUD e um `<style id="practice-focus-styles">` estritamente delimitado ao modo foco. Essa ponte torna o design utilizável sem editar arquivos do Claude. Proposta para a próxima rodada: Claude transfere esse bloco para style.css, preservando seletores e remove-se o instalador em uma integração coordenada. Não instalar um segundo HUD no HTML.
+O controlador instala o HUD funcional (estrutura, eventos, movimento dos controles). A apresentação está em `src/style.css`, seção "Modo foco", com os mesmos seletores sob `#view-practice.focus` e a legenda gerada a partir de `--finger-0..4` (iguais a FINGER_STYLES). A ponte temporária `#practice-focus-styles` foi removida na revisão do Claude (branch `claude/focus-review`). Não instalar um segundo HUD no HTML nem recriar estilos no controlador.
 
 - `#focus-toggle`: entrar/sair, `aria-pressed`; `#view-practice.focus` ocupa a janela, sem exigir Fullscreen API.
 - `#focus-hud`: transporte original, `#focus-title`, modo original, `#focus-part`, `#focus-speed-down`, `#focus-speed-value`, `#focus-speed-up`, `#focus-factor`, placar e sequência originais. `#focus-combo-ring` é decorativo, progresso até o próximo grupo de cinco acertos; jamais um multiplicador fictício.
