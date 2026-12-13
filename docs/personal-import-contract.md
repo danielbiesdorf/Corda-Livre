@@ -1,0 +1,11 @@
+# Importação pessoal dentro do app
+
+Rodada Codex, base 463010b em codex/practice-visuals. Não incorpora a branch claude/focus-review, não altera main e não publica. Não editar index.html/style.css atribuídos ao Claude. A área nova é instalada pelo controlador; sua apresentação fica em src/personal-import.css, com seletores próprios. Claude pode revisar e integrar depois.
+
+- Área dentro de Músicas: `#personal-import`, `#music-dropzone`, `#music-files` (seleção e arrastar), `#music-import-status` (status acessível), `#music-import-form` (parte/pauta, título, compositor, BPM, transposição e nível), `#music-import-save`, `#music-library-export`.
+- MusicXML/XML score-partwise e MXL locais; JSON de backup exportado pelo app. Nenhum upload, download remoto, execução de XML, instalação ou PowerShell no navegador. PDF, MP3, Guitar Pro e páginas de sites não são partitura MusicXML e recebem mensagem explícita.
+- Leitor JS limitado e adaptador compartilhado com o CLI. O contrato CLI e seus testes permanecem compatíveis via reexport. Durations/pausas/ligaduras/repetições preservadas dentro do suporte; acordes reduzidos, alterações de oitava e omissões apresentadas antes de salvar. Mudanças de compasso/andamento e saltos não suportados são rejeitados.
+- Dados pessoais normalizados na chave separada `cordalivre.library.v1`. Validar restauração e backups; IDs `user-<hash>` determinados pelas notas/tempo, sem colisão com catálogo interno. Mesma adaptação não duplica música nem resultados. Progresso continua v1, com catálogo de validação ampliado antes de ler o progresso.
+- Limites: arquivo 4 MiB, XML/entrada MXL expandida 8 MiB (16 MiB no total declarado do ZIP), 100 mil nós XML, 4 mil notas finais por arranjo, 20 arranjos pessoais. Falha/quota não substitui a biblioteca anterior. Backup portável em JSON compacto; armazenamento depende do endereço/navegador.
+- Prévia mantém gravações exatas quando disponíveis; para posições novas, usa gravação local próxima transposta, indicada na área de importação. Não baixar amostras silenciosamente nem substituir o timbre por oscilador.
+- Aceite: importação real no navegador, erro útil, duplicatas, persistência após recarregar, exportação/restauração, seleção de pauta, dados não confiáveis, MXL comprimido/armazenado e notas tocáveis; npm test e regressões de HTML independente.

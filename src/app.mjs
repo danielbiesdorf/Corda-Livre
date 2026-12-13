@@ -4,8 +4,15 @@ import { SONGS, ARRANGEMENTS, ACTIVITIES, starsFor, filterSongs } from './repert
 import { calibrationPlan, calibrationCapture, appendCalibration, measureCalibration } from './calibration.mjs';
 
 import { customSpeed, practiceSections, practiceActivity, practiceRecordId, practiceRecords, sectionResults } from './practice.mjs';
+import {IMPORT_LIMITS,inspectMusicXML,readMusicXML,readScoreFile} from './score-reader.mjs';
+import {PERSONAL_STORE,validatePersonalLibrary,createPersonalEntry,readPersonalBackup,mergePersonalEntries,personalBackup,personalCatalog} from './personal-library.mjs';
 
-const PRACTICE_RECORDS=practiceRecords(ACTIVITIES);
+let personalLibrary=[],personalLibraryIssue='';
+try{const library=localStorage.getItem(PERSONAL_STORE);if(library)personalLibrary=validatePersonalLibrary(JSON.parse(library));}catch{personalLibraryIssue='Não foi possível ler sua biblioteca pessoal. O catálogo original está disponível; restaure um backup JSON da biblioteca.';}
+let personalData=personalCatalog(personalLibrary);
+let importQueue=[],importXML=null,importMeta=null,importCurrentFile=null,importPrepared=[],importGeneration=0,importWorking=false;
+const allSongs=()=>[...SONGS,...personalData.songs],allArrangements=()=>[...ARRANGEMENTS,...personalData.arrangements],allActivities=()=>[...ACTIVITIES,...personalData.arrangements];
+let PRACTICE_RECORDS=practiceRecords(allActivities());
 const $ = id => document.getElementById(id);
 const STORE = 'cordalivre.progress.v1', SETTINGS = 'cordalivre.settings.v1';
 const STEEL_SAMPLES = []; // Build embeds the verified local sample bank here.
@@ -92,14 +99,14 @@ function installSongLibrary() {
   const section=document.createElement('section');section.id='view-songs';section.className='view';section.hidden=true;
   const eyebrow=document.createElement('p');eyebrow.className='eyebrow';eyebrow.textContent='SEU PRIMEIRO REPERTÓRIO';
   const heading=document.createElement('h1');heading.textContent='Toque algo que você conhece.';
-  const intro=document.createElement('p');intro.className='song-intro';intro.textContent='Escolha uma música e um arranjo. Ouça primeiro, toque devagar e volte para conquistar suas estrelas. Melodias em domínio público, em versões para violão de cordas de aço.';
+  const intro=document.createElement('p');intro.className='song-intro';intro.textContent='Ouça primeiro e pratique no seu ritmo. O catálogo inicial usa melodias em domínio público; você também pode importar partituras para sua biblioteca pessoal.';
   const filters=document.createElement('div');filters.className='song-filters';
   const searchLabel=document.createElement('label');searchLabel.textContent='Buscar música ou compositor';
   const search=document.createElement('input');search.id='songs-search';search.type='search';search.placeholder='Estrelinha, Für Elise, Beethoven…';search.value='';
   searchLabel.append(search);
   const levelLabel=document.createElement('label');levelLabel.textContent='Dificuldade do arranjo';
   const level=document.createElement('select');level.id='songs-level';
-  for(const [value,text]of [['99','Todos os níveis'],...[...new Set(ARRANGEMENTS.map(item=>item.level))].sort((a,b)=>a-b).map(level=>[String(level),'Até nível '+level])]){
+  for(const [value,text]of [['99','Todos os níveis'],...[...new Set(allArrangements().map(item=>item.level))].sort((a,b)=>a-b).map(level=>[String(level),'Até nível '+level])]){
     const option=document.createElement('option');option.value=value;option.textContent=text;level.append(option);
   }
   level.value='99';levelLabel.append(level);filters.append(searchLabel,levelLabel);
@@ -109,15 +116,16 @@ function installSongLibrary() {
   const help=document.createElement('p');help.className='song-intro';help.textContent='Nível é a dificuldade deste arranjo, não a sua pontuação. Estrelas: 60%, 80% e 95% de acertos, em qualquer velocidade. Aqui você toca uma nota por vez; os baixos dos níveis maiores são alternados. Versões com acordes simultâneos ainda não estão disponíveis.';
   section.append(eyebrow,heading,intro,filters,count,grid,empty,help);
   main.insertBefore(section,document.querySelector('.footer'));
+  installPersonalImport(section,filters);
   search.oninput=renderSongs;level.onchange=renderSongs;
 }
 function renderSongs() {
   const grid=$('songs-grid');if(!grid)return;
   const max=Number($('songs-level').value)||99;
-  const songs=filterSongs($('songs-search').value,max);grid.replaceChildren();
+  const songs=filterSongs($('songs-search').value,max,allSongs(),allArrangements());grid.replaceChildren();
   let variants=0;
   for(const song of songs){
-    const arrangements=ARRANGEMENTS.filter(item=>item.songId===song.id&&item.level<=max);variants+=arrangements.length;
+    const arrangements=allArrangements().filter(item=>item.songId===song.id&&item.level<=max);variants+=arrangements.length;
     const card=document.createElement('article');card.className='song-card';
     const cover=document.createElement('div');cover.className='song-cover '+song.theme;cover.setAttribute('aria-hidden','true');
     const label=document.createElement('small');label.textContent=song.composer.toLocaleUpperCase('pt-BR');
@@ -145,7 +153,10 @@ function renderSongs() {
       const listen=document.createElement('button');listen.className='secondary';listen.textContent='Ouvir';listen.dataset.arrangement=activity.id;listen.dataset.action='listen';listen.setAttribute('aria-label','Ouvir '+song.title+', '+activity.name+', nível '+activity.level);listen.onclick=()=>{openDrill(activity);$('speed').value='1';$('bpm-value').textContent=activity.bpm;changePracticeMode('preview');return startSession();};
       actions.append(practice,listen);row.append(name,meta,results,actions);body.append(row);
     }
-    const source=document.createElement('a');source.className='song-source';source.href=song.source;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Referência de partitura ↗';body.append(source);
+    if(song.personal){
+      const credit=document.createElement('p');credit.className='personal-credit';credit.textContent='Importada por você · '+(song.credit||'Arquivo pessoal, salvo somente neste navegador.');body.append(credit);
+      const details=document.createElement('p');details.className='personal-report';details.textContent=personalAdaptationSummary(personalLibrary.find(entry=>entry.id+'-song'===song.id));body.append(details);
+    }else{const source=document.createElement('a');source.className='song-source';source.href=song.source;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Referência de partitura ↗';body.append(source);}
     card.append(cover,body);grid.append(card);
   }
   $('songs-count').textContent=songs.length+' '+(songs.length===1?'música':'músicas')+' · '+variants+' '+(variants===1?'arranjo':'arranjos');
@@ -180,11 +191,114 @@ function renderProgress() {
   const historyTitle=document.querySelector('.progress-panel h2');if(historyTitle)historyTitle.textContent='Seu histórico de prática';
   const historyHelp=document.querySelector('.progress-panel>p');if(historyHelp)historyHelp.textContent='Recordes de drills e músicas, separados por arranjo. Pontos e precisão podem vir de sessões diferentes.';
   $('progress-table').innerHTML = '<div class="progress-row header"><strong>EXERCÍCIO</strong><span>MELHOR</span><span>ACERTOS</span><span>VEZES</span></div>';
-  ACTIVITIES.forEach(d => {
+  allActivities().forEach(d => {
     const saved = progress.drills[d.id]; const row = document.createElement('div'); row.className = 'progress-row';
     row.innerHTML = `<div>${escapeMarkup(d.title)}<small>${saved ? `Melhor acerto a ${Math.round(saved.speed*100)}% da velocidade` : 'Seu primeiro treino está esperando.'}</small></div><span>${saved ? fmt(saved.score) : '—'}</span><span>${saved ? `${Math.round(saved.accuracy)}%` : '—'}</span><span>${saved?.plays || '—'}</span>`;
     $('progress-table').append(row);
   });
+}
+
+function personalAdaptationSummary(entry){
+  if(!entry)return '';const report=entry.report||{};
+  return entry.notes.length+' notas · '+entry.beatsPerBar+'/'+entry.beatUnit+' · '+entry.bpm+' pulsos/min · ~'+formatDuration(entry.beats*60/entry.bpm)+'\n'+(report.chordsReduced||0)+' notas de acordes retiradas · '+(report.octaveFolds||0)+' ajustes de oitava · '+(report.graceNotesOmitted||0)+' ornamentos omitidos · '+(report.overlapsShortened||0)+' durações encurtadas'+(report.tiesUnmatched?' · '+report.tiesUnmatched+' ligações não resolvidas':'')+'\nPauta '+(report.staff||1)+' · transposição '+(report.transposition||0)+' semitons. Melodia monofônica; não representa acordes completos.';
+}
+function installPersonalImport(section,before){
+  const make=(tag,id,text)=>{const node=document.createElement(tag);if(id)node.id=id;if(text)node.textContent=text;return node;};
+  const panel=make('section','personal-import');panel.setAttribute('aria-labelledby','personal-import-title');
+  const heading=make('div');heading.className='personal-import-heading';heading.append(make('h2','personal-import-title','Suas músicas, seus exercícios'));
+  const backup=make('button','music-library-export','Exportar minha biblioteca');backup.type='button';backup.className='secondary';backup.disabled=!personalLibrary.length;backup.onclick=()=>{
+    const blob=new Blob([JSON.stringify(personalBackup(personalLibrary))],{type:'application/json'}),url=URL.createObjectURL(blob),link=make('a');link.href=url;link.download='corda-livre-biblioteca.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };heading.append(backup);
+  const drop=make('label','music-dropzone');drop.className='music-dropzone';drop.append(make('strong',null,'Arraste suas partituras para cá'),make('span',null,'ou clique para escolher · MusicXML, MXL e backup JSON · até 4 MiB por arquivo'));
+  const files=make('input','music-files');files.type='file';files.multiple=true;files.accept='.musicxml,.xml,.mxl,.json';files.setAttribute('aria-label','Importar partituras ou backup da biblioteca');drop.append(files);
+  const status=make('p','music-import-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const form=make('div','music-import-form');form.hidden=true;form.setAttribute('role','group');form.setAttribute('aria-label','Adaptar partitura para violão');
+  const field=(label,id,tag='input')=>{const wrapper=make('label',null,label),control=make(tag,id);wrapper.append(control);form.append(wrapper);return control;};
+  const title=field('Título','music-import-title');title.type='text';title.maxLength=160;
+  const composer=field('Compositor','music-import-composer');composer.type='text';composer.maxLength=160;
+  const part=field('Parte / instrumento da partitura','music-import-part','select');
+  const staff=field('Pauta','music-import-staff','select');
+  const bpm=field('Andamento (pulsos/min)','music-import-bpm');bpm.type='number';bpm.min='20';bpm.max='300';bpm.step='any';
+  const transpose=field('Transposição antes de adaptar','music-import-transpose','select');
+  for(const [value,text]of [['0','Manter altura real'],['-12','Uma oitava abaixo'],['12','Uma oitava acima']]){const option=make('option',null,text);option.value=value;transpose.append(option);}transpose.value='0';
+  const level=field('Nível sugerido por você (1–10)','music-import-level');level.type='number';level.min='1';level.max='10';level.step='1';level.value='2';
+  const credit=field('Origem / créditos (opcional)','music-import-credit');credit.type='text';credit.maxLength=1000;
+  part.onchange=()=>{populatePersonalStaves();return refreshPersonalPreview(true);};staff.onchange=()=>refreshPersonalPreview(true);
+  for(const control of [title,composer,bpm,transpose,level,credit])control.onchange=()=>refreshPersonalPreview();
+  const summary=make('p','music-import-summary');summary.hidden=true;
+  const actions=make('div');actions.className='music-import-actions';
+  const save=make('button','music-import-save','Adicionar à minha biblioteca');save.type='button';save.className='primary';save.hidden=true;save.onclick=savePersonalImport;
+  const skip=make('button','music-import-next','Pular para o próximo arquivo');skip.type='button';skip.className='secondary';skip.hidden=true;skip.onclick=loadNextPersonalFile;
+  const cancel=make('button','music-import-cancel','Cancelar seleção');cancel.type='button';cancel.className='text-button';cancel.hidden=true;cancel.onclick=()=>{importGeneration++;importQueue=[];importXML=null;importMeta=null;importPrepared=[];importCurrentFile=null;setPersonalBusy(false);form.hidden=true;summary.hidden=true;save.hidden=true;skip.hidden=true;cancel.hidden=true;personalImportStatus('Seleção cancelada. Sua biblioteca foi preservada.');};
+  actions.append(save,skip,cancel);
+  const help=make('p',null,'A importação acontece neste PC. Confira parte, pauta e andamento antes de adicionar. Acordes viram uma melodia; o relatório mostra as adaptações. Notas novas na prévia podem usar gravações locais transpostas. A biblioteca fica neste navegador/endereço: exporte uma cópia para guardar as músicas. Para guardar pontos e XP, exporte também em Meu progresso. PDF, MP3, Guitar Pro e links ainda não são aceitos.');help.className='music-import-help';
+  panel.append(heading,drop,status,form,summary,actions,help);section.insertBefore(panel,before);
+  files.onchange=async()=>{await queuePersonalFiles(files.files);files.value='';};
+  drop.addEventListener('dragover',event=>{event.preventDefault();if(!importWorking)drop.dataset.dragging='true';});
+  drop.addEventListener('dragleave',()=>drop.dataset.dragging='false');
+  drop.addEventListener('drop',event=>{event.preventDefault();drop.dataset.dragging='false';return queuePersonalFiles(event.dataTransfer?.files);});
+  personalImportStatus(personalLibraryIssue||'Sua biblioteca pessoal: '+personalLibrary.length+' / 20 músicas. Selecione um arquivo para começar.',personalLibraryIssue?'error':'');
+}
+function personalImportStatus(message,state=''){$('music-import-status').textContent=message;$('music-import-status').dataset.state=state;}
+function setPersonalBusy(busy){
+  importWorking=busy;$('personal-import').setAttribute('aria-busy',String(busy));
+  for(const id of ['music-files','music-import-save','music-import-next','music-import-title','music-import-composer','music-import-part','music-import-staff','music-import-bpm','music-import-transpose','music-import-level','music-import-credit'])$(id).disabled=busy;
+}
+async function queuePersonalFiles(list){
+  if(importWorking){personalImportStatus('Aguarde a leitura do arquivo atual.');return;}
+  const files=Array.from(list||[]);if(!files.length)return;
+  if(files.length>20){personalImportStatus('Selecione até 20 arquivos por vez.','error');return;}
+  importQueue=files;return loadNextPersonalFile();
+}
+async function loadNextPersonalFile(){
+  if(importWorking||!importQueue.length)return;
+  const generation=++importGeneration,file=importQueue.shift();importCurrentFile=file;importXML=null;importMeta=null;importPrepared=[];
+  $('music-import-form').hidden=true;$('music-import-summary').hidden=true;$('music-import-save').hidden=true;$('music-import-cancel').hidden=false;$('music-import-next').hidden=!importQueue.length;
+  setPersonalBusy(true);personalImportStatus('Lendo '+file.name+'…'+(importQueue.length?' '+importQueue.length+' na fila.':''));
+  try{
+    if(file.size>IMPORT_LIMITS.fileBytes)throw Error('Arquivo maior que 4 MiB. Exporte um trecho menor.');
+    if(/\.json$/i.test(file.name)){
+      const entries=await readPersonalBackup(JSON.parse(await file.text()));if(generation!==importGeneration)return;
+      importPrepared=entries;$('music-import-summary').textContent=entries.length+' música(s) válidas no backup:\n'+entries.map(entry=>entry.title+' · '+entry.notes.length+' notas').join('\n');$('music-import-summary').hidden=false;$('music-import-save').textContent='Adicionar '+entries.length+' música(s)';$('music-import-save').hidden=!entries.length;
+      personalImportStatus('Backup lido. Confira a lista e adicione à biblioteca.');
+    }else{
+      const xml=await readScoreFile(file);if(generation!==importGeneration)return;
+      const meta=inspectMusicXML(xml);importXML=xml;importMeta=meta;
+      const select=$('music-import-part');select.replaceChildren();for(const part of meta.parts){const option=document.createElement('option');option.value=part.id;option.textContent=part.name+' ('+part.id+')';select.append(option);}select.value=meta.parts[0].id;populatePersonalStaves();
+      $('music-import-title').value=meta.title==='Sem título'?file.name.replace(/\.[^.]+$/,''):meta.title;$('music-import-composer').value=meta.composer;$('music-import-credit').value=meta.rights;$('music-import-transpose').value='0';$('music-import-level').value='2';$('music-import-form').hidden=false;
+      setPersonalBusy(false);return refreshPersonalPreview(true);
+    }
+  }catch(error){if(generation===importGeneration)personalImportStatus(file.name+': '+error.message,'error');}
+  finally{if(generation===importGeneration)setPersonalBusy(false);}
+}
+function populatePersonalStaves(){
+  const select=$('music-import-staff'),part=importMeta.parts.find(item=>item.id===$('music-import-part').value);select.replaceChildren();
+  for(const staff of part.staves){const option=document.createElement('option');option.value=String(staff);option.textContent='Pauta '+staff;select.append(option);}select.value=String(part.staves[0]);
+}
+async function refreshPersonalPreview(resetTempo=false){
+  if(!importXML)return;const generation=++importGeneration;setPersonalBusy(true);$('music-import-save').hidden=true;
+  try{
+    const score=readMusicXML(importXML,{partId:$('music-import-part').value,staff:Number($('music-import-staff').value)});
+    if(resetTempo)$('music-import-bpm').value=String(Math.round((score.tempos[0]?.quarterBpm??60)*score.measures[0].beatUnit/4*1000)/1000);
+    const entry=await createPersonalEntry(score,{title:$('music-import-title').value.trim(),composer:$('music-import-composer').value,credit:$('music-import-credit').value,bpm:Number($('music-import-bpm').value),transpose:Number($('music-import-transpose').value),level:Number($('music-import-level').value),fileName:importCurrentFile.name});
+    if(generation!==importGeneration)return;importPrepared=[entry];$('music-import-summary').textContent=personalAdaptationSummary(entry)+(score.tempos.length?'':'\nA fonte não informa andamento: usamos 60 semínimas/min; ajuste se necessário.');$('music-import-summary').hidden=false;$('music-import-save').textContent='Adicionar à minha biblioteca';$('music-import-save').hidden=false;
+    personalImportStatus('Confira a adaptação de '+importCurrentFile.name+'.'+(importQueue.length?' Depois: '+importQueue.length+' arquivo(s) na fila.':''));
+  }catch(error){if(generation===importGeneration){importPrepared=[];$('music-import-summary').hidden=true;personalImportStatus(error.message,'error');}}
+  finally{if(generation===importGeneration)setPersonalBusy(false);}
+}
+async function savePersonalImport(){
+  if(importWorking)return;
+  if(importXML){const file=importCurrentFile,pending=refreshPersonalPreview(),generation=importGeneration;await pending;if(generation!==importGeneration||file!==importCurrentFile)return;}if(importWorking||!importPrepared.length)return;
+  try{
+    const result=mergePersonalEntries(personalLibrary,importPrepared);
+    try{localStorage.setItem(PERSONAL_STORE,JSON.stringify(personalBackup(result.entries)));}catch{throw Error('O navegador não conseguiu salvar a biblioteca (armazenamento bloqueado ou cheio). Nenhuma música foi adicionada. Preserve seus arquivos e tente liberar espaço.');}
+    personalLibrary=result.entries;personalData=personalCatalog(personalLibrary);PRACTICE_RECORDS=practiceRecords(allActivities());personalLibraryIssue='';
+    const levels=$('songs-level');levels.replaceChildren();for(const value of [99,...[...new Set(allArrangements().map(item=>item.level))].sort((a,b)=>a-b)]){const option=document.createElement('option');option.value=String(value);option.textContent=value===99?'Todos os níveis':'Até nível '+value;levels.append(option);}levels.value='99';$('songs-search').value='';
+    $('music-library-export').disabled=false;renderSongs();renderProgress();
+    importXML=null;importMeta=null;importPrepared=[];$('music-import-form').hidden=true;$('music-import-summary').hidden=true;$('music-import-save').hidden=true;$('music-import-cancel').hidden=!importQueue.length;
+    personalImportStatus(result.added+' música(s) adicionada(s) · '+result.duplicates+' já estava(m) na biblioteca · '+personalLibrary.length+' / 20 músicas pessoais.','success');
+    if(importQueue.length)return loadNextPersonalFile();$('music-import-next').hidden=true;
+  }catch(error){personalImportStatus(error.message,'error');}
 }
 
 function openDrill(drill,sectionId='all',keepSpeed=null,guided=false) {
@@ -351,18 +465,20 @@ function analyzeMic(samples) {
   }
 }
 async function prepareSteelGuitar(audio, notes) {
-  if (!steelBank || steelBank.audio !== audio) steelBank = { audio, buffers: new Map(), pending: new Map() };
+  if (!steelBank || steelBank.audio !== audio) steelBank = { audio, buffers: new Map(), pending: new Map(), rates:new Map() };
   const bank = steelBank;
   const keys = [...new Set(notes.map(note => note.string + ':' + note.fret))];
   await Promise.all(keys.map(key => {
     if (bank.buffers.has(key)) return;
     if (!bank.pending.has(key)) {
       const loading = (async () => {
-        const sample = STEEL_SAMPLES.find(item => item.string + ':' + item.fret === key);
+        const [string,fret]=key.split(':').map(Number),midi=STRINGS[string]+fret;
+        const sample = STEEL_SAMPLES.find(item => item.string + ':' + item.fret === key)||STEEL_SAMPLES.reduce((best,item)=>!best||Math.abs(item.midi-midi)+(item.string===string?0:1.5)<Math.abs(best.midi-midi)+(best.string===string?0:1.5)?item:best,null);
         if (!sample) throw new Error('Amostra de violão ausente. Gere o aplicativo pelo INICIAR.cmd.');
         const bytes = Uint8Array.from(atob(sample.data), character => character.charCodeAt(0));
         const buffer = await audio.decodeAudioData(bytes.buffer);
         bank.buffers.set(key, buffer);
+        bank.rates.set(key,2**((midi-sample.midi)/12));
       })().finally(() => bank.pending.delete(key));
       bank.pending.set(key, loading);
     }
@@ -375,7 +491,8 @@ function steelNote(note, when, duration) {
   let sound, gain;
   try {
     sound = context.createBufferSource(); gain = context.createGain();
-    sound.buffer = buffer; // Exact recorded string and fret; no pitch-shifting.
+    sound.buffer = buffer; // Original catalog stays exact; personal imports may transpose a local recording.
+    sound.playbackRate.value=steelBank.rates.get(note.string+':'+note.fret)??1;
     const end = when + duration;
     gain.gain.setValueAtTime(0, when);
     gain.gain.linearRampToValueAtTime(1, when + 0.002);
@@ -762,7 +879,7 @@ function finishSession() {
 $('result-retry').onclick=()=>{$('result-dialog').close();restartSession();};
 $('result-next').onclick=()=>{$('result-dialog').close();const sequence=activitySequence();openDrill(sequence[Math.min(sequence.length-1,sequence.indexOf(baseSelected)+1)]);};
 $('result-close').onclick=()=>{$('result-dialog').close();showView(selected.kind==='song'?'songs':'learn');};
-function activitySequence(){return selected.kind==='song'?ARRANGEMENTS.filter(item=>item.songId===selected.songId):DRILLS;}
+function activitySequence(){return selected.kind==='song'?allArrangements().filter(item=>item.songId===selected.songId):DRILLS;}
 $('result-dialog').addEventListener('cancel',()=>{ $('play-button').disabled=false; });
 
 // Tuner uses the same monophonic detector and never saves learning progress.

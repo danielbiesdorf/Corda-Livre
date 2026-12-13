@@ -79,7 +79,7 @@ for(const item of ARRANGEMENTS) {
 }
 export const ACTIVITIES = [...DRILLS,...ARRANGEMENTS];
 export function starsFor(accuracy=0) {return accuracy>=95?3:accuracy>=80?2:accuracy>=60?1:0;}
-export function filterSongs(query='',maxLevel=99) {
+export function filterSongs(query='',maxLevel=99,songs=SONGS,arrangements=ARRANGEMENTS) {
   const fold=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  return SONGS.filter(song=>fold(song.title+' '+song.composer+' '+song.aliases).includes(fold(query.trim()))&&ARRANGEMENTS.some(item=>item.songId===song.id&&item.level<=maxLevel));
+  return songs.filter(song=>fold(song.title+' '+song.composer+' '+song.aliases).includes(fold(query.trim()))&&arrangements.some(item=>item.songId===song.id&&item.level<=maxLevel));
 }

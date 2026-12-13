@@ -49,7 +49,7 @@ export function fakeContext(options={}) {
   return {
     oscillators,bufferSources,
     async decodeAudioData(bytes){if(options.decodeAudioData)return options.decodeAudioData(bytes);return {duration:20,encodedLength:bytes.byteLength};},
-    createBufferSource(){if(options.bufferError)throw options.bufferError;const source={stops:[],connect(){},start(time){this.startedAt=time;},stop(time){this.stops.push(time);},disconnect(){this.disconnected=true;}};bufferSources.push(source);return source;},
+    createBufferSource(){if(options.bufferError)throw options.bufferError;const source={playbackRate:{value:1},stops:[],connect(){},start(time){this.startedAt=time;},stop(time){this.stops.push(time);},disconnect(){this.disconnected=true;}};bufferSources.push(source);return source;},
     state:options.state||'running',currentTime:0,sampleRate:48000,
     addEventListener:(name,fn)=>listeners[name]=fn,
     changeState(state){this.state=state;listeners.statechange?.();},
@@ -86,7 +86,7 @@ export function startApp(protocol='file:',options={}) {
     addEventListener:(name,fn)=>{const previous=events[name];events[name]=previous?event=>{previous(event);fn(event);}:fn;}};
   const sandbox={document,location:{protocol},window:{addEventListener(){},scrollTo(){}},matchMedia:()=>({matches:!!options.reducedMotion}),
     atob:value=>Buffer.from(value,'base64').toString('binary'),
-    localStorage:{getItem:key=>key==='cordalivre.settings.v1'?JSON.stringify({preparationSeconds:0,...options.settings}):key==='cordalivre.progress.v1'&&options.progress?JSON.stringify(options.progress):null,setItem(){}},
+    localStorage:{getItem:key=>key==='cordalivre.settings.v1'?JSON.stringify({preparationSeconds:0,...options.settings}):key==='cordalivre.progress.v1'&&options.progress?JSON.stringify(options.progress):key==='cordalivre.library.v1'&&options.library?JSON.stringify(options.library):null,setItem:options.setItem||(()=>{})},
     navigator:{mediaDevices:{getUserMedia(constraints){requests.push(constraints);return options.getUserMedia ? options.getUserMedia(constraints) : Promise.resolve(fakeStream());}}},
     AudioContext:function(){return context;},
     setTimeout(fn){const id=++nextId;timeouts.set(id,fn);return id;},clearTimeout:id=>timeouts.delete(id),

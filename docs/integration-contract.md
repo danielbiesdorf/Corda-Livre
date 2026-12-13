@@ -1,5 +1,9 @@
 # Contrato de integração: v1
 
+## Rodada: importação pessoal
+
+Contrato: [personal-import-contract.md](personal-import-contract.md). Área instalada dentro de Músicas, CSS isolado em personal-import.css, dados locais na chave separada cordalivre.library.v1. O leitor score-reader e o adaptador compartilhado score-adapter são incorporados pelo build antes de personal-library/app. O CLI mantém seu ponto de entrada e reexporta o adaptador. Catálogo pessoal validado antes de ler progress.v1; IDs user-<hash> e registros derivados de parte/guiado entram em practiceRecords sem substituir IDs originais. Não editar os arquivos do Claude em paralelo nem reinstalar esta área no HTML.
+
 ## Rodada: modo foco
 
 Contrato proposto e implementado para revisão: [practice-focus-contract.md](practice-focus-contract.md). HUD temporário instalado pelo controlador, sem editar index.html/style.css do Claude. Preservar identidade dos controles ao mover/restaurar; Claude deve coordenar a extração dos estilos para evitar instaladores duplicados. tabLayout continua dono da geometria, com strike=max(80,w×0,18), cabeça quadrada e cores FINGER_STYLES. Julgamento, áudio e progress.v1 permanecem compatíveis. Não integrar em main nesta rodada.

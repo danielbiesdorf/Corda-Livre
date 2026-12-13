@@ -37,6 +37,8 @@ Execute `npm run build` e abra **dist/Corda Livre.html** ou **dist/index.html**.
 
 ## Recursos
 
+- Importação pessoal dentro de **Músicas → Suas músicas, seus exercícios**: arraste partituras MusicXML/MXL ou escolha arquivos no PC. Confira parte, pauta, andamento e relatório antes de adicionar. A música aparece com os botões Praticar/Ouvir, velocidades, partes e pontuação do app.
+
 - Onze drills originais em quatro etapas: cordas soltas, digitação, troca de cordas, escala, colcheias, pausas e arpejo.
 - Tablatura em seis linhas, com a corda fina em cima. Número = casa; zero = corda solta. Cores indicam dedos; caudas mostram duração sugerida.
 - Palheta-guia sem rastro, grade de pulsos/subdivisões e leitura casa / casa + letra / casa + nome nas configurações.
@@ -59,7 +61,7 @@ Estrelas: 60%, 80% e 95% de acertos, em qualquer velocidade. Níveis maiores inc
 
 ## Importar mais músicas
 
-Há um [importador em lote de MusicXML/MXL](docs/importing-musicxml.md), com relatórios de duração/repetições e revisão explícita antes de ativar o catálogo. A ferramenta opcional requer PowerShell 7; o aplicativo não precisa dele. A fonte CC0 e a conversão de Für Elise acompanham content/. Não há importação direta de links de sites de tablatura.
+Para sua biblioteca pessoal, use a área de arquivos em **Músicas**, sem PowerShell; veja [Importar suas músicas](#importar-suas-músicas). Para manutenção do catálogo distribuído, continua disponível o [importador em lote de MusicXML/MXL](docs/importing-musicxml.md), com relatórios e revisão antes de ativar. Somente essa ferramenta opcional requer PowerShell 7. A fonte CC0 e a conversão de Für Elise acompanham content/. Não há importação direta de links de sites de tablatura.
 
 ## Ouvir antes de praticar
 
@@ -104,6 +106,17 @@ Testes com ondas sintetizadas e DOM simulado não certificam precisão em um ins
 Licença **MIT**, preservada em [LICENSE](LICENSE). Código, drills e SVG próprios; melodias tradicionais/de Beethoven com mapeamento para violão documentado. A partitura MusicXML completa de Für Elise é identificada como OpenScore CC0 e tem sua origem/hash preservados. A prévia usa gravações CC0 do Meta Open Sound, documentadas em [créditos de terceiros](THIRD_PARTY_NOTICES.md). Nenhuma biblioteca de terceiros incorporada até esta versão. Futuras dependências devem registrar origem, versão e licença. A preparação do repositório não cria remoto nem publica o projeto.
 
 A prática de Für Elise completa abre em **65%**, por causa das passagens rápidas e do limite atual de ataques do detector; o botão Ouvir do catálogo inicia em 100% do andamento de estudo. O campo opcional practiceSpeed do manifesto define essa velocidade inicial entre as opções do app, sem alterar as notas/durações ou o andamento base. O usuário pode escolher outra velocidade.
+
+## Importar suas músicas
+
+1. Abra **Músicas** no menu e arraste `.musicxml`, `.xml` ou `.mxl` para a área de arquivos, ou clique nela para escolher. Você pode selecionar vários arquivos; eles são conferidos um por vez.
+2. Escolha parte/instrumento e pauta, confira o andamento (na unidade do compasso), título e nível. A transposição é opcional. A adaptação mostra notas de acordes retiradas, mudanças de oitava e outras simplificações.
+3. Clique em **Adicionar à minha biblioteca**. Use **Ouvir** para conferir e **Praticar** para treinar. As importadas abrem para prática a 65%, ajustável.
+4. Use **Exportar minha biblioteca** para guardar um JSON e restaurá-lo pela mesma área. Para guardar pontos e XP, exporte também em **Meu progresso**; restaure as músicas antes do progresso.
+
+Tudo fica neste navegador/endereço, sem upload nem PowerShell. Até 20 músicas pessoais, 4000 notas por música e 30000 no total; arquivo até 4 MiB. MXL depende da descompactação disponível no navegador: se não houver suporte, exporte MusicXML sem compressão no editor de partituras. PDF, MP3, arquivos Guitar Pro e links de sites ainda não são aceitos. Acordes são reduzidos para melodia; mudanças de andamento/compasso e saltos complexos são recusados. Nas posições sem amostra exata, a prévia transpõe uma gravação local próxima.
+
+Detalhes e validação em [importação pessoal](docs/personal-import.md).
 
 ## Testar a entrada de áudio
 
