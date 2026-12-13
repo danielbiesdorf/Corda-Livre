@@ -39,7 +39,8 @@ Execute `npm run build` e abra **dist/Corda Livre.html** ou **dist/index.html**.
 
 - Onze drills originais em quatro etapas: cordas soltas, digitação, troca de cordas, escala, colcheias, pausas e arpejo.
 - Tablatura em seis linhas, com a corda fina em cima. Número = casa; zero = corda solta. Cores indicam dedos; caudas mostram duração sugerida.
-- Guia pontilhado com bolinha, grade de pulsos/subdivisões e leitura casa / casa + letra / casa + nome nas configurações.
+- Palheta-guia sem rastro, grade de pulsos/subdivisões e leitura casa / casa + letra / casa + nome nas configurações.
+- Modo foco na prática: pista ocupa a janela, HUD compacto, mapa de partes com resultados reais e tela cheia opcional. Veja o [contrato para revisão do Claude](docs/practice-focus-contract.md).
 - Detector monofônico YIN e estimativa de ataque. Feedback: perfeito, cedo, tarde, passou e nota/afinação a conferir.
 - Pontos, combo, XP e melhores resultados por drill.
 - Velocidade de 50% a 150%, metrônomo, pausa, reinício e repetição.

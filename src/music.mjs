@@ -122,11 +122,14 @@ export function rhythmGuide(notes, time, beatSeconds) {
 }
 
 export function tabLayout(width, height, notes, mode = 'fret') {
-  const headWidth = mode === 'fret' ? 36 : 82;
+  const top = Math.max(34, height * .12), bottom = height - Math.max(38, height * .1);
+  const gap = Math.max(1, (bottom - top) / 5);
+  const headWidth = Math.max(26, Math.min(40, gap * .62));
   let minStep = 1;
   for(let i=1;i<notes.length;i++)minStep=Math.min(minStep,notes[i].beat-notes[i-1].beat);
-  const beatWidth = Math.max(width<550?84:112, (headWidth+24)/Math.max(.125,minStep));
-  return { headWidth, beatWidth, strike: Math.max(74,width*.22), top: 58, gap: Math.max(24,(height-122)/5) };
+  const labelWidth = mode === 'fret' ? headWidth : 82;
+  const beatWidth = Math.max(width<550?84:112, (labelWidth+24)/Math.max(.125,minStep));
+  return { headWidth, beatWidth, strike: Math.max(80,width*.18), top, gap };
 }
 
 // Authored left-hand fingerings; a fret number never determines its color at render time.

@@ -33,6 +33,7 @@ let nextPreviewNote = 0, lastScheduledBeat = -1, scheduledSounds = [], tracker =
 let selectedString = null, referenceUntil = 0, flash = null, nextLoop = null, silentFrames = 0;
 let micRequest = null, startGeneration = 0, starting = false;
 let toastTimer, lastTargetKey = '', lastFeedbackKey = '';
+let focusActive = false, focusHomes = [], focusInert = [], feedbackTimer = null;
 let testingInput=false, inputListGeneration=0, inputStartedAt=0, inputLastDraw=-Infinity;
 let inputDescription='', inputPeak=0, acousticCalibration=null, calibrationDraft=null;
 const escapeMarkup = value => String(value).replace(/[&<>"']/g,character=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
@@ -55,8 +56,12 @@ function setFeedback(label, detail = '', kind = '') {
   $('game-feedback').className = `game-status ${kind}`;
   $('game-feedback').replaceChildren(document.createTextNode(label));
   if (detail) { const small = document.createElement('small'); small.textContent = detail; $('game-feedback').append(small); }
+  clearTimeout(feedbackTimer);
+  $('game-feedback').classList.remove('focus-faded');
+  if (['perfect','early','late','miss','recovered'].includes(kind)) feedbackTimer=setTimeout(()=>$('game-feedback').classList.add('focus-faded'),900);
 }
 function showView(name) {
+  if (name !== 'practice' && focusActive) setPracticeFocus(false);
   if (name !== view) { stopSession(); stopMic(); }
   view = name;
   document.querySelectorAll('.view').forEach(el => el.hidden = el.id !== `view-${name}`);
@@ -68,6 +73,7 @@ function showView(name) {
   if (name === 'learn' || name === 'progress') renderProgress();
   if (name === 'songs') renderSongs();
   if (name === 'practice') requestAnimationFrame(drawTab);
+  syncFocusHud();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 installSongLibrary();
@@ -479,7 +485,7 @@ async function startSession() {
   } catch (error) {
     if (current()) { stopMic(); if (requestedPreview) $('play-button').textContent = '▶ Tentar prévia novamente'; toast(`Áudio indisponível: ${error.message}`); }
   } finally {
-    if (generation === startGeneration) { starting = false;lockPracticeOptions(running); if (!running) $('play-button').disabled = false; }
+    if (generation === startGeneration) { starting = false;lockPracticeOptions(running); if (!running) $('play-button').disabled = false;else if(focusActive&&exploring){$('tablature').tabIndex=0;$('tablature').focus();} }
   }
 }
 
@@ -602,11 +608,13 @@ function updateScore() {
   if (previewing) {
     $('game-score').textContent = '—'; $('game-combo').textContent = '—';
     $('session-position').textContent = session.notes.filter(note => note.time <= elapsed()).length + ' / ' + session.notes.length + ' notas ouvidas';
+    syncFocusHud();
     return;
   }
   $('game-score').textContent = fmt(session.score);
   $('game-combo').innerHTML = `${session.combo}<span>×</span>`;
   $('session-position').textContent = `${session.notes.filter(n => n.result).length} / ${session.notes.length} notas`;
+  syncFocusHud();
 }
 function tick() {
   if (!running || !session) return;
@@ -619,10 +627,10 @@ function tick() {
   const missed = consumeMisses(session);
   if (missed.length) { setFeedback('Passou', 'Siga para a próxima nota.', 'miss'); flash = { at: time, kind: 'miss' }; updateScore(); }
   if(waitingNote){setFeedback('Sua vez · sem pressa',noteFor(frequencyFor(waitingNote.midi)).name+' · corda '+(waitingNote.string+1)+', casa '+waitingNote.fret,'waiting');}
-  else if(time<0){setFeedback(String(Math.ceil(-time)),'Prepare-se · pegue a palheta e posicione as mãos.','prep');}
+  else if(time<0){setFeedback(String(Math.ceil(-time)),'Pegue a palheta e posicione a mão · depois: contagem de '+session.countInBeats.toLocaleString('pt-BR')+' pulsos.','prep');}
   else if (time < session.countInBeats * session.beatSeconds) {
-    const count = Math.max(1, session.countInBeats - Math.floor(Math.max(0,time) / session.beatSeconds));
-    setFeedback(String(count), 'Prepare-se · conte os pulsos','count');
+    const count = Math.max(1, Math.ceil(session.countInBeats - Math.max(0,time) / session.beatSeconds));
+    setFeedback(String(count), 'Conte os pulsos · primeira nota após '+session.countInBeats.toLocaleString('pt-BR')+' pulsos'+(session.pickupBeats?' · entrada em anacruse.':'.'),'count');
   } else if (previewing) {
     const note = nextUnplayed(time);
     setFeedback('Ouça o pulso', note ? noteFor(frequencyFor(note.midi)).name + ' · corda ' + (note.string + 1) + ', casa ' + note.fret : 'Últimas notas do exercício.');
@@ -644,80 +652,81 @@ function tick() {
 
 function drawTab() {
   if (view !== 'practice') return;
+  syncFocusHud();drawSectionMinis();
   const canvas=$('tablature'),rect=canvas.getBoundingClientRect();
   if(!rect.width || !rect.height)return;
   const dpr=window.devicePixelRatio||1;
   if(canvas.width!==Math.round(rect.width*dpr)||canvas.height!==Math.round(rect.height*dpr)){canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);}
   const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
-  const w=rect.width,h=rect.height;
-  const time=running||paused?elapsed():0;
+  const w=rect.width,h=rect.height,time=Math.max(0,running||paused?elapsed():0);
   const preview=session||createSession(selected,Number($('speed').value));
   const {notes,beatSeconds}=preview;
-  const {headWidth,beatWidth,strike,top,gap}=tabLayout(w,h,notes,settings.notation);
+  const {headWidth:size,beatWidth,strike,top,gap}=tabLayout(w,h,notes,settings.notation);
   const scale=beatWidth/beatSeconds,at=t=>strike+(t-time)*scale,lane=string=>top+string*gap;
-  const bg=ctx.createLinearGradient(0,0,w,0);bg.addColorStop(0,'#1d2c26');bg.addColorStop(.35,'#141e1b');bg.addColorStop(1,'#101714');
-  ctx.clearRect(0,0,w,h);ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
-  ctx.save();ctx.beginPath();ctx.rect(48,0,w-48,h);ctx.clip();
+  ctx.clearRect(0,0,w,h);ctx.fillStyle='#121d17';ctx.fillRect(0,0,w,h);
+  ctx.save();ctx.beginPath();ctx.rect(42,0,w-42,h);ctx.clip();
   const first=Math.floor(time/beatSeconds)-2,last=Math.ceil(time/beatSeconds+(w-strike)/beatWidth)+1;
   for(let beat=Math.max(0,first);beat<=last;beat++){
-    const x=at(beat*beatSeconds),measure=measureAt(preview,beat).boundary;
-    ctx.strokeStyle=measure?'#c5ceca70':'#9facaa40';ctx.lineWidth=measure?2:1;
-    ctx.beginPath();ctx.moveTo(x,top-20);ctx.lineTo(x,lane(5)+17);ctx.stroke();
-    if(measure&&(x+6>strike+54||x+130<strike-54)){ctx.fillStyle='#aebdb5';ctx.font='12px Segoe UI';ctx.textAlign='left';ctx.fillText(beat<preview.countInBeats?'PREPARAÇÃO':`COMPASSO ${measureAt(preview,beat).number}`,x+6,16);}
-    ctx.fillStyle='#c8d1ca';ctx.font='600 14px Segoe UI';ctx.textAlign='center';ctx.fillText(String(measureAt(preview,beat).pulse),x,h-29);
+    const x=at(beat*beatSeconds),bar=measureAt(preview,beat);
+    ctx.strokeStyle=bar.boundary?'#bccbc15c':'#9facaa28';ctx.lineWidth=bar.boundary?2:1;
+    ctx.beginPath();ctx.moveTo(x,8);ctx.lineTo(x,h-35);ctx.stroke();
+    if(bar.boundary&&Math.abs(x-strike)>65){ctx.fillStyle='#aebdb5';ctx.font='11px Segoe UI';ctx.textAlign='left';ctx.fillText(beat<preview.countInBeats?'contagem':`c. ${bar.number}`,x+6,14);}
+    ctx.fillStyle='#c8d1ca';ctx.font='600 12px Segoe UI';ctx.textAlign='center';ctx.fillText(String(bar.pulse),x,h-21);
     const syllables=settings.subdivisions===4?['ta','ka','di','mi']:settings.subdivisions===2?['ta','di']:['ta'];
     for(let sub=0;sub<settings.subdivisions;sub++){
       const sx=at((beat+sub/settings.subdivisions)*beatSeconds);
       if(sub){ctx.strokeStyle='#adbbb322';ctx.lineWidth=1;ctx.setLineDash([2,5]);ctx.beginPath();ctx.moveTo(sx,top-16);ctx.lineTo(sx,lane(5)+16);ctx.stroke();ctx.setLineDash([]);}
-      ctx.fillStyle='#aabbb0';ctx.font='13px Segoe UI';ctx.fillText(syllables[sub],sx,h-9);
+      ctx.fillStyle='#8fa496';ctx.font='10px Segoe UI';ctx.fillText(syllables[sub],sx,h-6);
     }
   }
-  for(let i=0;i<6;i++){ctx.strokeStyle='#85968d';ctx.globalAlpha=.7;ctx.lineWidth=.8+i*.22;ctx.beginPath();ctx.moveTo(48,lane(i));ctx.lineTo(w,lane(i));ctx.stroke();ctx.globalAlpha=1;}
-  ctx.fillStyle='#edf8f00a';ctx.fillRect(strike-24,top-24,48,5*gap+49);
-  ctx.fillStyle='#e0f4e4';ctx.fillRect(strike-1.5,top-25,3,5*gap+50);
-  // The dotted trajectory and the white guide use the same audio-clock instants as the notes.
-  const motion=settings.motionGuide&&!reducedMotion;
-  if(motion){
-    ctx.strokeStyle='#e1e9e394';ctx.lineWidth=1.5;ctx.setLineDash([1.5,5]);
-    for(let i=0;i<notes.length;i++){
-      const next=notes[i],prev=i?notes[i-1]:{...next,time:next.time-beatSeconds};
-      const x0=at(prev.time),x1=at(next.time),y0=lane(prev.string)-22,y1=lane(next.string)-22;
-      if(x1<48||x0>w)continue;
-      ctx.beginPath();ctx.moveTo(x0,y0);ctx.quadraticCurveTo((x0+x1)/2,Math.min(y0,y1)-20,x1,y1);ctx.stroke();
-    }
-    ctx.setLineDash([]);
-  }
+  for(let i=0;i<6;i++){ctx.strokeStyle=i<3?'#94a59b':'#a9a68e';ctx.lineWidth=1+i*.48;ctx.beginPath();ctx.moveTo(42,lane(i));ctx.lineTo(w,lane(i));ctx.stroke();}
+  ctx.fillStyle='#c3ed970b';ctx.fillRect(strike-23,0,46,h-35);
+  ctx.fillStyle='#c3ed97';ctx.shadowColor='#c3ed97';ctx.shadowBlur=reducedMotion?0:10;ctx.fillRect(strike-1,0,2,h-35);ctx.shadowBlur=0;
   for(const note of notes){
-    const x=at(note.time),y=lane(note.string),appearance=tabPresentation(note,settings.notation);
-    const end=at(note.time+appearance.durationBeats*beatSeconds);
-    if(end<48||x>w+headWidth)continue;
-    ctx.globalAlpha=note.result==='miss'?.4:1;
-    // The tail represents the suggested duration, not an assessment of actual sustain.
-    ctx.fillStyle=appearance.color;
-    if(end>x+headWidth/2){ctx.globalAlpha*=.65;ctx.beginPath();ctx.roundRect(x,y-5,Math.max(1,end-x),10,5);ctx.fill();ctx.globalAlpha=note.result==='miss'?.4:1;ctx.fillRect(end-2,y-8,2,16);}
-    ctx.fillStyle=appearance.color;ctx.beginPath();ctx.roundRect(x-headWidth/2,y-13,headWidth,26,9);ctx.fill();
-    ctx.strokeStyle=note.result==='miss'?'#ffaea6':note.result==='early'||note.result==='late'?'#ffe3a7':note.result==='perfect'?'#ffffff':'#111a15';
-    ctx.lineWidth=note.result?2.5:1;ctx.stroke();
-    ctx.fillStyle='#14211c';ctx.font=`700 ${settings.notation==='fret'?17:15}px Segoe UI`;ctx.textAlign='center';ctx.fillText(appearance.label,x,y+6);
-    if(appearance.finger){ctx.fillStyle=appearance.color;ctx.font='600 11px Segoe UI';ctx.textAlign='left';ctx.fillText(`D${appearance.finger}`,x+headWidth/2+4,y-10);}
-    if(note.result){ctx.fillStyle=note.result==='miss'?'#ffaea6':'#edf8f0';ctx.font='bold 14px Segoe UI';ctx.textAlign='center';ctx.fillText(note.result==='miss'?'×':note.result==='perfect'||note.result==='assisted'?'✓':note.result==='early'?'C':'T',x,y+30);}
+    const x=at(note.time),y=lane(note.string),appearance=tabPresentation(note,settings.notation),end=at(note.time+appearance.durationBeats*beatSeconds);
+    if(end<42||x>w+size)continue;
+    const alpha=note.result==='miss'?.35:1;
+    // Fill always means finger, including scored notes. Duration is suggested, not measured.
+    ctx.fillStyle=appearance.color;ctx.globalAlpha=alpha*.55;
+    if(end>x+size/2){ctx.fillRect(x,y-5,Math.max(1,end-x),10);ctx.globalAlpha=alpha;ctx.fillRect(end-1.5,y-9,3,18);}
+    ctx.globalAlpha=alpha;ctx.beginPath();ctx.roundRect(x-size/2,y-size/2,size,size,size*.28);ctx.fill();
+    const resultColor=note.result==='miss'?'#f19e92':note.result==='early'||note.result==='late'?'#efcb83':note.result==='assisted'?'#9abcf5':'#c3ed97';
+    if(note.result){ctx.strokeStyle=resultColor;ctx.lineWidth=2.5;ctx.setLineDash(note.result==='miss'?[4,3]:[]);ctx.stroke();ctx.setLineDash([]);}
+    ctx.fillStyle='#14211c';ctx.font=`700 ${Math.min(18,size*.48)}px Segoe UI`;ctx.textAlign='center';ctx.fillText(String(note.fret),x,y+size*.17);
+    if(appearance.finger){ctx.fillStyle=appearance.color;ctx.font='600 10px Segoe UI';ctx.fillText(`D${appearance.finger}`,x,y-size/2-6);}
+    if(settings.notation!=='fret'){ctx.fillStyle='#edf2ea';ctx.font='600 11px Segoe UI';ctx.textAlign='left';ctx.fillText(appearance.label.split(' · ')[1]||'',x+size/2+4,y-10);}
+    if(note.result){ctx.globalAlpha=1;ctx.fillStyle=resultColor;ctx.font='bold 12px Segoe UI';ctx.textAlign='center';ctx.fillText(note.result==='miss'?'×':note.result==='early'||note.result==='late'?'~':'✓',x+size/2+8,y+size/2);}
     ctx.globalAlpha=1;
   }
-  const guide=rhythmGuide(notes,time,beatSeconds);
+  const guide=rhythmGuide(notes,time,beatSeconds),motion=settings.motionGuide&&!reducedMotion;
   if(guide&&settings.motionGuide){
-    const {from,to,phase}=guide;
-    let y=lane(to.string)-22;
-    if(motion){const y0=lane(from.string)-22,y1=lane(to.string)-22,cy=Math.min(y0,y1)-20;y=(1-phase)**2*y0+2*(1-phase)*phase*cy+phase**2*y1;}
-    ctx.fillStyle='#ffffff';ctx.shadowColor='#e5fff2';ctx.shadowBlur=motion?13:0;ctx.beginPath();ctx.arc(strike,y,7,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
-    const nearestNote=notes.reduce((a,b)=>Math.abs(a.time-time)<Math.abs(b.time-time)?a:b);
-    const nearest=Math.abs(nearestNote.time-time);
-    if(nearest<.09){ctx.strokeStyle=`rgba(239,255,244,${1-nearest/.09})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(strike,lane(nearestNote.string),18+(nearest/.09)*10,0,Math.PI*2);ctx.stroke();}
+    const {from,to,phase}=guide,offset=size/2+12;
+    let y=lane(to.string)-offset;
+    if(motion)y=lane(from.string)+(lane(to.string)-lane(from.string))*phase-offset-Math.sin(Math.PI*phase)*Math.min(38,gap*.75);
+    y=Math.max(14,y); // Keep the pick inside short landscape tracks.
+    ctx.fillStyle='#c3ed97';ctx.beginPath();ctx.moveTo(strike,y+10);ctx.bezierCurveTo(strike-15,y-4,strike-10,y-13,strike,y-12);ctx.bezierCurveTo(strike+10,y-13,strike+15,y-4,strike,y+10);ctx.fill();
+    const landed=Math.abs(to.time-time)<=.09?to:Math.abs(from.time-time)<=.09?from:null;
+    if(landed){ctx.strokeStyle='#c3ed97';ctx.lineWidth=1;ctx.beginPath();ctx.arc(strike,lane(landed.string),size*.7,0,Math.PI*2);ctx.stroke();}
   }
   ctx.restore();
-  ctx.fillStyle='#16241d';ctx.fillRect(0,0,48,h);
-  for(let i=0;i<6;i++){ctx.fillStyle='#d3dfd6';ctx.font='600 15px Segoe UI';ctx.textAlign='center';ctx.fillText(STRING_NAMES[i],25,lane(i)+5);}
-  ctx.fillStyle='#15241c';ctx.beginPath();ctx.roundRect(strike-47,0,94,18,5);ctx.fill();ctx.fillStyle='#f1f7f1';ctx.font='600 11px Segoe UI';ctx.textAlign='center';ctx.fillText(previewing?'OUÇA AQUI':'TOQUE AQUI',strike,13);
-  if(flash&&time-flash.at<.22){ctx.fillStyle=flash.kind==='miss'?'#ffa69918':'#effff316';ctx.fillRect(strike-22,top-22,44,5*gap+44);}
+  // Letter plates stay in front of all notes and the guide; no simulated neck/texture.
+  ctx.fillStyle='#121d17';ctx.fillRect(0,0,42,h);
+  for(let i=0;i<6;i++){ctx.fillStyle='#0c1510';ctx.beginPath();ctx.roundRect(5,lane(i)-11,28,22,5);ctx.fill();ctx.fillStyle=i<3?'#d3dfd6':'#cbc7b2';ctx.font='600 13px Segoe UI';ctx.textAlign='center';ctx.fillText(STRING_NAMES[i],19,lane(i)+4);}
+  ctx.fillStyle='#c3ed97';ctx.font='600 10px Segoe UI';ctx.textAlign='left';ctx.fillText(previewing?'OUÇA':'TOQUE',strike+14,12);
+}
+
+function drawSectionMinis(){
+  const panel=$('section-progress');if(!panel)return;
+  for(const button of panel.children){
+    const canvas=button.children?.[0];if(!canvas||canvas.className!=='section-mini')continue;
+    const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)continue;
+    const dpr=window.devicePixelRatio||1,identity=baseSelected.id+'|'+button.dataset.section+'|'+rect.width+'|'+rect.height+'|'+dpr;
+    if(canvas.dataset.rendered===identity)continue;canvas.dataset.rendered=identity;
+    canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);
+    const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,rect.width,rect.height);
+    const section=practiceSections(baseSelected).find(part=>part.id===button.dataset.section);
+    for(const note of baseSelected.notes){if(note.beat<section.from||note.beat>=section.to)continue;ctx.fillStyle=tabPresentation(note).color;const x=(note.beat-section.from)/(section.to-section.from)*rect.width,y=2+note.string*(rect.height-6)/5;ctx.fillRect(x,y,Math.max(1,(note.durationBeats??1)/(section.to-section.from)*rect.width-1),2);}
+  }
 }
 
 window.addEventListener('resize', () => { if(!running) drawTab(); });
@@ -791,7 +800,7 @@ function installVisualOptions() {
   group.innerHTML=`<legend >Visualização da tablatura</legend>
     <label class="field-label" for="tab-notation">Nas notas, mostrar<select id="tab-notation"><option value="fret">Número da casa</option><option value="letters">Casa + letra · 3 · G</option><option value="solfege">Casa + nome · 3 · Sol</option></select></label>
     <label class="field-label" for="tab-subdivisions">Dividir cada pulso em<select id="tab-subdivisions"><option value="1">1 · pulsos</option><option value="2">2 · ta di</option><option value="4">4 · ta ka di mi</option></select></label>
-    <label class="check-label"><input id="tab-motion-guide" type="checkbox">Bolinha-guia com trajetória pontilhada</label>
+    <label class="check-label"><input id="tab-motion-guide" type="checkbox">Palheta-guia de ritmo (sem rastro)</label>
     <p class="small-copy">As cores indicam os dedos, não as casas. A cauda mostra a duração sugerida; a avaliação atual considera a nota e o momento de começar.</p>`;
   form.insertBefore(group,form.querySelector('button[value="save"]'));
   syncVisualOptions();
@@ -851,7 +860,7 @@ $('reset-progress').onclick=()=>{$('reset-dialog').returnValue='cancel';$('reset
 $('reset-dialog').addEventListener('close',()=>{if($('reset-dialog').returnValue==='confirm'){progress=emptyProgress();persist();renderProgress();renderSongs();toast('Progresso apagado deste navegador.');}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)pauseSession();else {cancelSessionStart();clearTimeout(nextLoop);nextLoop=null;stopMic();}}});
 window.addEventListener('pagehide',()=>{stopSession();stopMic();});
-renderProgress();renderSongs();renderTunerStrings();installVisualOptions();installPreviewControl();installInputControls();installCalibrationControls();installPracticeOptions();
+renderProgress();renderSongs();renderTunerStrings();installVisualOptions();installPreviewControl();installInputControls();installCalibrationControls();installPracticeOptions();installPracticeFocus();
 if(!storageOK)setTimeout(()=>toast('Não foi possível ler o armazenamento local. Exporte o progresso para guardar seus resultados.'),500);
 
 
@@ -987,7 +996,7 @@ function setPracticeSpeed(speed){
   if(!existing){const option=document.createElement('option');option.value=value;option.textContent=Math.round(speed*100)+'% · personalizado';select.append(option);}select.value=value;
   if($('speed-custom'))$('speed-custom').value=String(Math.round(speed*100));
 }
-function lockPracticeOptions(locked){for(const id of ['speed-custom','prep-seconds','wait-for-note','practice-section'])if($(id))$(id).disabled=locked;}
+function lockPracticeOptions(locked){for(const id of ['speed-custom','prep-seconds','wait-for-note','practice-section'])if($(id))$(id).disabled=locked;syncFocusHud();}
 function installPracticeOptions(){
   const panel=document.createElement('div');panel.id='practice-options';panel.className='practice-options';panel.setAttribute('role','group');panel.setAttribute('aria-label','Opções de treino');
   const field=(text,input)=>{const label=document.createElement('label');label.className='practice-field';label.textContent=text;label.append(input);panel.append(label);};
@@ -1001,7 +1010,7 @@ function installPracticeOptions(){
   preparation.onchange=()=>{const value=Number(preparation.value);if(!Number.isFinite(value)||value<0||value>30){toast('Use de 0 a 30 segundos de preparação.');preparation.value=String(settings.preparationSeconds);return;}settings.preparationSeconds=Math.round(value);preparation.value=String(settings.preparationSeconds);try{localStorage.setItem(SETTINGS,JSON.stringify(settings));}catch{}};
   speed.oninput=()=>{const value=Number(speed.value);if(Number.isFinite(value)&&value>=10&&value<=200){setPracticeSpeed(customSpeed(value));$('speed').onchange();}};
   speed.onchange=()=>{try{setPracticeSpeed(customSpeed(speed.value));$('speed').onchange();}catch(error){toast(error.message);speed.value=String(Math.round(Number($('speed').value)*100));}};
-  section.onchange=()=>openDrill(baseSelected,section.value,Number($('speed').value),practiceWait);
+  section.onchange=()=>openPracticeSection(section.value);
   wait.onchange=()=>openDrill(baseSelected,selected.sectionId??'all',Number($('speed').value),wait.checked);
   renderPracticeOptions();
 }
@@ -1017,15 +1026,138 @@ function renderSectionProgress(){
   for(const section of practiceSections(baseSelected)){
     const activity=practiceActivity(baseSelected,section.id),saved=progress.drills[practiceRecordId(activity,practiceWait)];
     const row=document.createElement('button');row.type='button';row.className='section-chip';row.dataset.section=section.id;row.dataset.state=saved?(saved.accuracy>=80?'done':'practice'):'untrained';if(practiceWait)row.dataset.mode='guided';if(selected.sectionId===section.id)row.setAttribute('aria-current','true');
-    const label=document.createElement('strong');label.textContent=section.name+(selected.sectionId===section.id?' · selecionada':'');
-    const record=document.createElement('small');record.textContent=saved?Math.round(saved.accuracy)+'% · '+fmt(saved.score)+' pts · '+Math.round(saved.speed*100)+'% da velocidade'+(saved.scoringVersion!==2?' · placar anterior':'')+(practiceWait?' · guiado':' · no ritmo'):'Ainda não treinada';
-    row.title='Treinar somente '+section.name;row.setAttribute('aria-label','Treinar '+section.name+' · '+record.textContent);row.onclick=()=>openDrill(baseSelected,section.id,Number($('speed').value),practiceWait);
-    row.append(label,record);panel.append(row);
+    const label=document.createElement('strong');label.textContent=(saved?(saved.accuracy>=80?'✓ ':'↻ '):'○ ')+section.name;
+    const record=document.createElement('small');record.textContent=saved?(saved.accuracy>=80?'Concluída · ':'Treinar · ')+Math.round(saved.accuracy)+'% · '+fmt(saved.score)+' pts'+(saved.scoringVersion!==2?' · placar anterior':' · ×'+(saved.scoreSpeed??saved.speed).toLocaleString('pt-BR'))+(practiceWait?' · guiado':' · no ritmo'):'Ainda não treinada';
+    row.title='Treinar somente '+section.name+(saved?' · melhor precisão a '+Math.round(saved.speed*100)+'% da velocidade; o placar pode vir de outra sessão.':'');row.setAttribute('aria-label','Treinar '+section.name+' · '+record.textContent);row.onclick=()=>openPracticeSection(section.id);
+    const mini=document.createElement('canvas');mini.className='section-mini';mini.setAttribute('aria-hidden','true');
+    row.append(mini,label,record);panel.append(row);
   }
+  const playhead=document.createElement('span');playhead.id='section-playhead';playhead.setAttribute('aria-hidden','true');playhead.hidden=!practiceSections(baseSelected).length;panel.append(playhead);
+  if(playhead.hidden){const single=document.createElement('small');single.textContent='Trecho único · sem divisões';panel.append(single);}drawSectionMinis();syncFocusHud();
+}
+function openPracticeSection(id){
+  const mode=previewing?'preview':exploring?'explore':null,loop=$('loop').checked;
+  openDrill(baseSelected,id,Number($('speed').value),practiceWait);
+  if(mode)changePracticeMode(mode);$('loop').checked=loop;syncFocusHud();drawTab();
 }
 
 
 function renderPointMultiplier(){
   const info=$('score-multiplier');if(!info)return;const speed=Number($('speed').value);
   info.textContent='Pontos ×'+speed.toLocaleString('pt-BR')+' · perfeito '+Math.round(100*speed)+' · cedo/tarde '+Math.round(60*speed)+(practiceWait?' · recuperada '+Math.round(50*speed):'');
+  syncFocusHud();
+}
+
+// Temporary, scoped presentation bridge. Proposed extraction: docs/practice-focus-contract.md.
+// Do not also install this HUD in the HTML: existing controls are moved, never cloned.
+function installPracticeFocus(){
+  const make=(tag,id,cls='')=>{const el=document.createElement(tag);if(id)el.id=id;el.className=cls;return el;};
+  const button=(id,text,label)=>{const el=make('button',id,'focus-round');el.type='button';el.textContent=text;el.setAttribute('aria-label',label);return el;};
+  const toggle=button('focus-toggle','Modo foco','Entrar no modo foco');toggle.className='secondary';toggle.setAttribute('aria-pressed','false');toggle.onclick=()=>setPracticeFocus(!focusActive);document.querySelector('.practice-toolbar').append(toggle);
+  const hud=make('header','focus-hud','focus-hud');hud.hidden=true;hud.setAttribute('role','group');
+  const transport=make('div','focus-transport','focus-transport');
+  const title=make('div',null,'focus-title-block');title.append(make('strong','focus-title'),make('div','focus-mode-slot'),make('small','focus-part'));
+  const speed=make('div',null,'focus-speed');speed.setAttribute('role','group');speed.setAttribute('aria-label','Velocidade: pause antes de mudar; alterar reinicia o trecho');
+  const down=button('focus-speed-down','−','Diminuir velocidade em 5%'),up=button('focus-speed-up','+','Aumentar velocidade em 5%');
+  const value=make('div',null,'focus-speed-readout');value.append(make('output','focus-speed-value'),make('small','focus-factor'));speed.append(down,value,up);
+  const change=delta=>{if(running||starting)return;setPracticeSpeed(customSpeed(Math.max(10,Math.min(200,Math.round(Number($('speed').value)*100)+delta))));$('speed').onchange();};
+  down.onclick=()=>change(-5);up.onclick=()=>change(5);
+  const metric=make('div','focus-score-slot','focus-score');const caption=make('small');caption.textContent='pontos';metric.append(caption);
+  const combo=make('div','focus-combo-slot','focus-combo');combo.title='Sequência de acertos; o anel completa a cada 5. Não é multiplicador de pontos.';
+  const ring=make('span','focus-combo-ring');ring.setAttribute('aria-hidden','true');combo.append(ring);
+  const full=button('focus-fullscreen','⛶','Alternar tela cheia');full.onclick=async()=>{try{const target=$('view-practice');if(document.fullscreenElement===target)await document.exitFullscreen();else if(target.requestFullscreen)await target.requestFullscreen();else toast('Tela cheia indisponível neste navegador. O modo foco continua ativo.');}catch{toast('Não foi possível abrir tela cheia. O modo foco continua ativo.');}syncFocusHud();};
+  hud.append(transport,title,speed,metric,combo,full);
+  const cue=make('div','focus-cue');cue.hidden=true;
+  const footer=make('footer','focus-footer');footer.hidden=true;
+  const repeat=button('focus-repeat','↻','Repetir o exercício ou parte selecionada');repeat.onclick=()=>{$('loop').checked=!$('loop').checked;syncFocusHud();};
+  footer.append(repeat,make('div','focus-map-slot'),make('div','focus-legend-slot'));
+  $('view-practice').append(hud,footer);const wrap=$('tab-wrap');wrap.parentNode?.insertBefore(cue,wrap);
+  const style=make('style','practice-focus-styles');
+  style.textContent=`
+#section-progress .section-mini{display:none}
+#view-practice.focus{position:fixed;inset:0;z-index:50;background:radial-gradient(ellipse at 20% 0%,#1e3226,#121c17 60%,#0c1310);display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:0;overflow:hidden;color:#edf2ea}
+#view-practice.focus> :not(#focus-hud):not(.game-card):not(#focus-footer):not(.sr-only){display:none!important}
+#view-practice.focus .game-card{grid-row:2;display:flex;flex-direction:column;min-height:0;border:0;border-radius:0;margin:0;background:transparent;overflow:hidden}
+#view-practice.focus .game-top{display:none}#view-practice.focus #tab-wrap{flex:1;min-height:0;height:auto;max-height:none;border:0;border-radius:0;aspect-ratio:auto}
+#view-practice.focus #tablature{height:100%;width:100%}#view-practice.focus .game-bottom{padding:3px 18px;min-height:23px;font-size:.7rem;gap:12px;flex-wrap:nowrap}
+#view-practice.focus .tab-idle{background:#0d1814e8;padding:10px}#view-practice.focus .tab-idle>span{display:none}#view-practice.focus .tab-idle strong{font-size:1.2rem}#view-practice.focus .tab-idle small{max-width:620px}
+#view-practice.focus #focus-hud{display:flex;align-items:center;gap:18px;padding:12px 20px 6px;min-width:0}
+#view-practice.focus .focus-transport{display:flex;align-items:center;gap:6px}#view-practice.focus .focus-transport button{min-height:42px;white-space:nowrap;padding:8px 13px;font-size:.8rem}
+#view-practice.focus #pause-button:disabled{display:none}
+#view-practice.focus #focus-toggle{font-size:0;width:42px;padding:0}#view-practice.focus #focus-toggle::before{content:'‹';font-size:24px}
+#view-practice.focus .focus-title-block{flex:1;min-width:0}#view-practice.focus #focus-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1rem}
+#view-practice.focus #practice-mode-label{font-size:.65rem;padding:2px 7px;display:inline-block;margin-top:4px}#view-practice.focus #focus-part{display:block;font-size:.7rem;margin-top:3px}
+#view-practice.focus .focus-speed{display:flex;align-items:center;gap:3px;border:1px solid #3d5142;border-radius:30px;padding:3px;background:#1a261f;flex:none}#view-practice.focus .focus-speed-readout{text-align:center;min-width:72px}
+#view-practice.focus .focus-speed-readout output{font-size:.9rem;font-weight:600}#view-practice.focus #focus-factor{display:block;font-size:.64rem}
+#view-practice.focus .focus-round{color:inherit;background:#1f2d25;border:1px solid #3d5142;border-radius:50%;width:40px;height:40px;flex:none;padding:0}
+#view-practice.focus .focus-speed .focus-round{border:0;width:34px;height:34px;font-size:1.2rem}
+#view-practice.focus .focus-round[aria-pressed=true]{background:#31462b;border-color:#c3ed97;color:#c3ed97}
+#view-practice.focus .focus-score{display:flex;flex-direction:column-reverse;align-items:flex-end;min-width:50px}#view-practice.focus #game-score{font-size:1.5rem;line-height:1.2}#view-practice.focus .focus-score small{font-size:.7rem}
+#view-practice.focus .focus-combo{position:relative;width:50px;height:50px;flex:none;display:grid;place-items:center}#view-practice.focus #focus-combo-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#c3ed97 var(--combo-angle,0deg),#2c3a31 0);mask:radial-gradient(transparent 57%,black 60%)}
+#view-practice.focus #game-combo{font-size:.95rem}#view-practice.focus #focus-cue{height:66px;flex:none;position:relative;display:flex;align-items:center;padding:0 24px 0 23%;overflow:hidden}
+#view-practice.focus #game-feedback{position:static;display:block;text-align:left;font-size:1rem;min-width:0;line-height:1.25;max-width:100%;transition:opacity .2s}
+#view-practice.focus #game-feedback small{font-size:.75rem;display:block;max-width:none;line-height:1.3}#view-practice.focus #game-feedback.prep,#view-practice.focus #game-feedback.count{display:flex;align-items:center;gap:18px;font-size:2rem;white-space:nowrap}
+#view-practice.focus #game-feedback.prep small,#view-practice.focus #game-feedback.count small{font-weight:400;color:#e4eedf;white-space:normal;font-size:.8rem;max-width:580px}
+#view-practice.focus #game-feedback.prep,#view-practice.focus #game-feedback.count{flex-direction:row;min-height:0;margin:0;padding:0}
+#view-practice.focus #game-feedback.focus-faded{opacity:0}
+#view-practice.focus #focus-footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:8px 20px 12px}
+#view-practice.focus #section-progress{display:flex;gap:5px;margin:0;position:relative;min-width:0}#view-practice.focus #section-progress>.section-chip{min-width:0;flex:1 1 0;padding:5px 8px;gap:2px;border-radius:10px;overflow:hidden;white-space:nowrap;min-height:74px}
+#view-practice.focus #section-progress>.section-chip::before{display:none}#view-practice.focus .section-chip strong{font-size:.73rem}#view-practice.focus .section-chip small{font-size:.65rem;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#view-practice.focus .section-mini{display:block;width:100%;height:23px;order:-1}#view-practice.focus #section-playhead{position:absolute;top:-4px;bottom:-4px;width:2px;background:#edf2ea;box-shadow:0 0 6px #fff8;pointer-events:none}
+#view-practice.focus #finger-legend{display:flex;margin:0;padding:0;border:0;gap:5px;font-size:.65rem}#view-practice.focus #finger-legend>span{font-size:0}#view-practice.focus #finger-legend>span::first-letter{font-size:.8rem}#view-practice.focus #finger-legend>strong{font-size:.7rem}
+#view-practice.focus #finger-legend>span:not(.finger){display:none}
+#view-practice.focus #finger-legend>.finger{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;color:#14201a;font-weight:700}
+${FINGER_STYLES.map(item=>`#view-practice.focus #finger-legend>.finger-${item.finger}{background:${item.color}}`).join('\n')}
+@media(max-width:700px){#view-practice.focus #focus-hud{gap:7px;padding:8px}#view-practice.focus #focus-part,#view-practice.focus #practice-mode-label,#view-practice.focus #focus-legend-slot{display:none}#view-practice.focus #focus-title{font-size:.8rem}#view-practice.focus #focus-footer{grid-template-columns:auto minmax(0,1fr);padding:7px}#view-practice.focus .focus-speed-readout{min-width:54px}#view-practice.focus #focus-fullscreen{display:none}#view-practice.focus .focus-transport button{padding:7px;font-size:.7rem}#view-practice.focus #focus-toggle{width:32px}#view-practice.focus .focus-score{min-width:30px}}
+@media(max-height:520px){#view-practice.focus #focus-hud{gap:10px;padding:5px 12px}#view-practice.focus #focus-part,#view-practice.focus #practice-mode-label,#view-practice.focus .focus-score small,#view-practice.focus #focus-legend-slot{display:none}#view-practice.focus #focus-footer{grid-template-columns:auto minmax(0,1fr);padding:4px 12px 7px;gap:8px}#view-practice.focus #section-progress>.section-chip{min-height:34px;padding:4px 8px;gap:0}#view-practice.focus .section-mini{display:none}#view-practice.focus .section-chip small{font-size:.6rem}#view-practice.focus #focus-cue{height:42px}#view-practice.focus #game-feedback.prep,#view-practice.focus #game-feedback.count{font-size:1.6rem}#view-practice.focus .focus-combo{width:40px;height:40px}#view-practice.focus .game-bottom{min-height:20px;font-size:.65rem}#view-practice.focus .focus-transport button{min-height:36px}#view-practice.focus #focus-title{font-size:.9rem}}
+@media(prefers-reduced-motion:reduce){#view-practice.focus #game-feedback{transition:none}}
+@media(max-width:450px){#view-practice.focus #focus-hud{gap:5px}#view-practice.focus .focus-title-block{display:none}#view-practice.focus .focus-speed .focus-round{width:28px}#view-practice.focus .focus-combo{width:38px;height:38px}#view-practice.focus #play-button,#view-practice.focus #pause-button{font-size:0;width:36px;padding:0}#view-practice.focus #play-button::before{content:'▶';font-size:1rem}#view-practice.focus #pause-button::before{content:'Ⅱ';font-size:1rem}}
+`;
+  // Keep this bridge in the classic bundle, including file://. No fetched stylesheet.
+  $('view-practice').append(style);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&focusActive&&!document.fullscreenElement&&!document.querySelector('dialog[open]')){event.preventDefault();setPracticeFocus(false);}});
+  document.addEventListener('fullscreenchange',syncFocusHud);
+}
+function setPracticeFocus(active){
+  if(active===focusActive||active&&view!=='practice')return;
+  focusActive=active;const target=$('view-practice');target.classList.toggle('focus',active);
+  if(active){
+    const moves=[['focus-toggle','focus-transport'],['pause-button','focus-transport'],['play-button','focus-transport'],['practice-mode-label','focus-mode-slot'],['game-score','focus-score-slot'],['game-combo','focus-combo-slot'],['game-feedback','focus-cue'],['section-progress','focus-map-slot'],['finger-legend','focus-legend-slot']];
+    focusHomes=moves.map(([id,slot])=>{const node=$(id),home=document.createElement('span');home.hidden=true;node.parentNode?.insertBefore(home,node);const parent=node.parentNode;$(slot).append(node);return {node,home,parent};});
+    focusInert=['.sidebar','.topbar','.footer'].map(selector=>document.querySelector(selector)).filter(Boolean).map(node=>{const was=node.inert,hidden=node.hidden;node.inert=true;node.hidden=true;return {node,was,hidden};});
+  }else{
+    for(const {node,home,parent}of focusHomes){if(parent){parent.insertBefore(node,home);home.remove();}}focusHomes=[];
+    for(const {node,was,hidden}of focusInert){node.inert=was;node.hidden=hidden;}focusInert=[];
+    $('play-button').hidden=false;
+    $('play-button').removeAttribute('aria-label');$('pause-button').removeAttribute('aria-label');
+    if(document.fullscreenElement===target)document.exitFullscreen?.().catch(()=>{});
+  }
+  for(const id of ['focus-hud','focus-footer','focus-cue'])$(id).hidden=!active;
+  const toggle=$('focus-toggle');toggle.textContent=active?'Sair do foco':'Modo foco';toggle.setAttribute('aria-label',active?'Sair do modo foco':'Entrar no modo foco');toggle.setAttribute('aria-pressed',String(active));
+  if(!active&&session)updateScore();syncFocusHud();drawTab();
+  if(active){if(running&&exploring){$('tablature').tabIndex=0;$('tablature').focus?.();}else $('play-button').disabled?$('pause-button').focus?.():$('play-button').focus?.();}else toggle.focus?.();
+}
+function syncFocusHud(){
+  if(!$('focus-hud'))return;
+  const text=(id,value)=>{const node=$(id);if(node.textContent!==value)node.textContent=value;};
+  const speed=Number($('speed').value)||1,unscored=previewing||exploring;
+  text('focus-title',baseSelected.title);text('focus-part',selected.sectionId==='all'?'Arranjo / exercício inteiro':'Treinando '+practiceSections(baseSelected).find(part=>part.id===selected.sectionId)?.name);
+  text('focus-speed-value',Math.round(speed*100)+'%');text('focus-factor',unscored?'não pontua':'pontos × '+speed.toLocaleString('pt-BR'));
+  $('focus-speed-down').disabled=running||starting||speed<=.1;$('focus-speed-up').disabled=running||starting||speed>=2;
+  for(const id of ['focus-speed-down','focus-speed-up'])$(id).title=running?'Pause para alterar a velocidade. Alterar reinicia o trecho.':'Alterar a velocidade reinicia o trecho.';
+  $('focus-repeat').setAttribute('aria-pressed',String(!!$('loop').checked));$('focus-fullscreen').setAttribute('aria-pressed',String(document.fullscreenElement===$('view-practice')));
+  if(!focusActive)return;
+  const mode=previewing?'Ouvir · não pontua':exploring?'Explorar · não pontua':practiceWait?'Praticar · espera a nota':'Praticar · pontua no ritmo';
+  text('practice-mode-label',mode);$('focus-hud').setAttribute('aria-label',baseSelected.title+' · '+mode);
+  $('play-button').hidden=running;
+  $('play-button').setAttribute('aria-label',$('play-button').textContent.replace(/^[▶\s]+/,''));$('pause-button').setAttribute('aria-label','Pausar');
+  const combo=unscored?0:session?.combo||0;
+  text('game-combo',unscored?'—':String(combo));$('game-combo').setAttribute('aria-label',unscored?'Sem sequência: modo sem pontuação':combo+' acertos em sequência');
+  $('focus-combo-ring').style.setProperty('--combo-angle',(combo?((combo%5)||5)*72:0)+'deg');
+  text('game-score',unscored?'—':fmt(session?.score||0));
+  const sections=practiceSections(baseSelected),part=sections.find(section=>section.id===selected.sectionId),localBeat=session?Math.max(0,(running||paused?elapsed():session.finished?session.endTime:0)/session.beatSeconds-session.countInBeats):0,beat=(part?.from||0)+localBeat;
+  const meter=$('section-playhead');if(meter)meter.style.left=Math.max(0,Math.min(100,beat/baseSelected.beats*100))+'%';
+  const active=part||((running||paused)&&sections.find(section=>beat>=section.from&&beat<section.to));
+  for(const row of $('section-progress').children){if(!row.dataset.section)continue;active?.id===row.dataset.section?row.setAttribute('aria-current','step'):row.removeAttribute('aria-current');}
+  if(active&&!part)text('focus-part',active.name+' · arranjo / exercício inteiro');
 }

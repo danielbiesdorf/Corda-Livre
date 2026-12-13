@@ -13,12 +13,20 @@ export function deferred() {
 class Element {
   constructor(id='') {
     this.id=id; this.dataset={}; this.hidden=false; this.disabled=false;
-    this.children=[]; this.listeners={}; this.attributes={}; this.style={};
-    this.classList={add(){},remove(){},toggle(){}};
+    this.children=[]; this.listeners={}; this.attributes={}; this.style={setProperty(name,value){this[name]=value;}};this.className='';this.parentNode=null;
+    const classes=()=>new Set(this.className.split(/\s+/).filter(Boolean));
+    this.classList={add:(...names)=>{this.className=[...new Set([...classes(),...names])].join(' ');},remove:(...names)=>{this.className=[...classes()].filter(name=>!names.includes(name)).join(' ');},contains:name=>classes().has(name),toggle:(name,force)=>{const next=force??!classes().has(name);next?this.classList.add(name):this.classList.remove(name);return next;}};
   }
-  append(...items){this.children.push(...items);}
-  insertBefore(item,reference){const index=this.children.indexOf(reference);this.children.splice(index<0?this.children.length:index,0,item);}
-  replaceChildren(...items){this.children=[...items];this.textContent=items.map(x=>typeof x==='string'?x:x.textContent||'').join('');}
+  append(...items){for(const item of items){if(typeof item!=='string'){item.remove();item.parentNode=this;}this.children.push(item);}}
+  insertBefore(item,reference){item.remove();const index=this.children.indexOf(reference);this.children.splice(index<0?this.children.length:index,0,item);item.parentNode=this;}
+  remove(){if(this.parentNode){this.parentNode.children=this.parentNode.children.filter(child=>child!==this);this.parentNode=null;}}
+  replaceChildren(...items){for(const item of this.children)if(typeof item!=='string')item.parentNode=null;this.children=[];this.append(...items);this.textContent=items.map(x=>typeof x==='string'?x:x.textContent||'').join('');}
+  focus(){this.focused=true;}
+  get parentElement(){return this.parentNode;}
+  matches(selector){return selector.startsWith('.')?this.classList.contains(selector.slice(1)):selector.startsWith('#')?this.id===selector.slice(1):this.tagName===selector.toUpperCase();}
+  querySelector(selector){for(const child of this.children){if(typeof child==='string')continue;if(child.matches(selector))return child;const found=child.querySelector(selector);if(found)return found;}return null;}
+  closest(selector){return this.matches(selector)?this:this.parentNode?.closest(selector);}
+  insertAdjacentElement(position,node){if(position==='afterend'&&this.parentNode){const next=this.parentNode.children[this.parentNode.children.indexOf(this)+1];this.parentNode.insertBefore(node,next);}else if(position==='beforebegin'&&this.parentNode)this.parentNode.insertBefore(node,this);else if(position==='afterbegin')this.insertBefore(node,this.children[0]);else this.append(node);}
   addEventListener(name,callback){this.listeners[name]=callback;}
   setAttribute(name,value){this.attributes[name]=value;}
   removeAttribute(name){delete this.attributes[name];}
@@ -55,19 +63,30 @@ export function fakeContext(options={}) {
 
 export function startApp(protocol='file:',options={}) {
   const elements=new Map([...page.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element(m[1])]));
+  const initialIds=new Set(elements.keys());
   const navigation=['learn','tuner','progress','about'].map(name=>{const element=new Element();element.dataset.view=name;return element;});
   const toolbar=new Element(),created=[],menu=new Element();menu.children=navigation;
+  // A small real tree makes relocation/restoration testable; it is not a CSS/layout engine.
+  const root=new Element('root'),stack=[root];
+  const template=page.split('<script id="corda-app">')[0].replace(/<style>[\s\S]*?<\/style>/g,'');
+  for(const match of template.matchAll(/<(\/?)([a-z][a-z0-9-]*)\b([^>]*)>/gi)){
+    const [,closing,tag,attrs]=match;if(closing){if(stack.length>1)stack.pop();continue;}
+    const id=attrs.match(/\bid="([^"]+)"/)?.[1],node=id?elements.get(id):new Element();node.tagName=tag.toUpperCase();node.className=attrs.match(/\bclass="([^"]+)"/)?.[1]||'';stack.at(-1).append(node);
+    if(!['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'].includes(tag.toLowerCase()))stack.push(node);
+  }
+  const walk=node=>[node,...node.children.filter(child=>typeof child!=='string').flatMap(walk)];
+  const byClass=selector=>walk(root).find(node=>node.classList.contains(selector.slice(1)));
   const errors=[],events={},intervals=new Map(),timeouts=new Map(),frames=new Map();
   let nextId=0;
   const context=options.context||fakeContext(),requests=[];
   const document={documentElement:{dataset:{}},hidden:false,
-    getElementById:id=>elements.get(id)||created.find(el=>el.id===id),createElement:()=>{const el=new Element();created.push(el);return el;},createTextNode:text=>text,
-    querySelector:selector=>selector==='.sidebar nav'?menu:selector==='.practice-toolbar'?toolbar:selector==='.brand'?new Element():selector==='dialog[open]'?[...elements.values()].find(el=>el.open)||null:null,
+    getElementById:id=>initialIds.has(id)?elements.get(id):created.findLast(el=>el.id===id),createElement:tag=>{const el=new Element();el.tagName=tag.toUpperCase();created.push(el);return el;},createTextNode:text=>text,
+    querySelector:selector=>selector==='.sidebar nav'?menu:selector==='.practice-toolbar'?(byClass(selector)||toolbar):selector==='.brand'?(byClass(selector)||new Element()):selector==='dialog[open]'?[...elements.values()].find(el=>el.open)||null:/^\.[\w-]+$/.test(selector)?byClass(selector):null,
     querySelectorAll:selector=>selector==='[data-view]'||selector==='.nav-button'?navigation:selector==='.view'?[...new Set([...elements.values(),...created])].filter(el=>el.id.startsWith('view-')):[],
-    addEventListener:(name,fn)=>events[name]=fn};
-  const sandbox={document,location:{protocol},window:{addEventListener(){},scrollTo(){}},matchMedia:()=>({matches:false}),
+    addEventListener:(name,fn)=>{const previous=events[name];events[name]=previous?event=>{previous(event);fn(event);}:fn;}};
+  const sandbox={document,location:{protocol},window:{addEventListener(){},scrollTo(){}},matchMedia:()=>({matches:!!options.reducedMotion}),
     atob:value=>Buffer.from(value,'base64').toString('binary'),
-    localStorage:{getItem:key=>key==='cordalivre.settings.v1'?JSON.stringify({preparationSeconds:0,...options.settings}):null,setItem(){}},
+    localStorage:{getItem:key=>key==='cordalivre.settings.v1'?JSON.stringify({preparationSeconds:0,...options.settings}):key==='cordalivre.progress.v1'&&options.progress?JSON.stringify(options.progress):null,setItem(){}},
     navigator:{mediaDevices:{getUserMedia(constraints){requests.push(constraints);return options.getUserMedia ? options.getUserMedia(constraints) : Promise.resolve(fakeStream());}}},
     AudioContext:function(){return context;},
     setTimeout(fn){const id=++nextId;timeouts.set(id,fn);return id;},clearTimeout:id=>timeouts.delete(id),
@@ -77,7 +96,7 @@ export function startApp(protocol='file:',options={}) {
   runInNewContext(inline,sandbox);
   for(const element of created)if(element.id)elements.set(element.id,element);
   const navigate=name=>navigation.find(el=>el.dataset.view===name).click();
-  return {document,elements,navigation,errors,sandbox,context,requests,intervals,timeouts,frames,navigate,
+  return {document,elements,navigation,errors,sandbox,context,requests,intervals,timeouts,frames,navigate,dispatch:(name,event)=>events[name]?.(event),
     hidden(value){document.hidden=value;events.visibilitychange?.();},
     async flush(){for(let i=0;i<10;i++)await Promise.resolve();}};
 }

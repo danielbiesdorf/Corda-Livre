@@ -1,0 +1,43 @@
+/* Proposed extraction for Claude. Review copy only; app.mjs installs the current bridge. */
+#section-progress .section-mini{display:none}
+#view-practice.focus{position:fixed;inset:0;z-index:50;background:radial-gradient(ellipse at 20% 0%,#1e3226,#121c17 60%,#0c1310);display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:0;overflow:hidden;color:#edf2ea}
+#view-practice.focus> :not(#focus-hud):not(.game-card):not(#focus-footer):not(.sr-only){display:none!important}
+#view-practice.focus .game-card{grid-row:2;display:flex;flex-direction:column;min-height:0;border:0;border-radius:0;margin:0;background:transparent;overflow:hidden}
+#view-practice.focus .game-top{display:none}#view-practice.focus #tab-wrap{flex:1;min-height:0;height:auto;max-height:none;border:0;border-radius:0;aspect-ratio:auto}
+#view-practice.focus #tablature{height:100%;width:100%}#view-practice.focus .game-bottom{padding:3px 18px;min-height:23px;font-size:.7rem;gap:12px;flex-wrap:nowrap}
+#view-practice.focus .tab-idle{background:#0d1814e8;padding:10px}#view-practice.focus .tab-idle>span{display:none}#view-practice.focus .tab-idle strong{font-size:1.2rem}#view-practice.focus .tab-idle small{max-width:620px}
+#view-practice.focus #focus-hud{display:flex;align-items:center;gap:18px;padding:12px 20px 6px;min-width:0}
+#view-practice.focus .focus-transport{display:flex;align-items:center;gap:6px}#view-practice.focus .focus-transport button{min-height:42px;white-space:nowrap;padding:8px 13px;font-size:.8rem}
+#view-practice.focus #pause-button:disabled{display:none}
+#view-practice.focus #focus-toggle{font-size:0;width:42px;padding:0}#view-practice.focus #focus-toggle::before{content:'‹';font-size:24px}
+#view-practice.focus .focus-title-block{flex:1;min-width:0}#view-practice.focus #focus-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1rem}
+#view-practice.focus #practice-mode-label{font-size:.65rem;padding:2px 7px;display:inline-block;margin-top:4px}#view-practice.focus #focus-part{display:block;font-size:.7rem;margin-top:3px}
+#view-practice.focus .focus-speed{display:flex;align-items:center;gap:3px;border:1px solid #3d5142;border-radius:30px;padding:3px;background:#1a261f;flex:none}#view-practice.focus .focus-speed-readout{text-align:center;min-width:72px}
+#view-practice.focus .focus-speed-readout output{font-size:.9rem;font-weight:600}#view-practice.focus #focus-factor{display:block;font-size:.64rem}
+#view-practice.focus .focus-round{color:inherit;background:#1f2d25;border:1px solid #3d5142;border-radius:50%;width:40px;height:40px;flex:none;padding:0}
+#view-practice.focus .focus-speed .focus-round{border:0;width:34px;height:34px;font-size:1.2rem}
+#view-practice.focus .focus-round[aria-pressed=true]{background:#31462b;border-color:#c3ed97;color:#c3ed97}
+#view-practice.focus .focus-score{display:flex;flex-direction:column-reverse;align-items:flex-end;min-width:50px}#view-practice.focus #game-score{font-size:1.5rem;line-height:1.2}#view-practice.focus .focus-score small{font-size:.7rem}
+#view-practice.focus .focus-combo{position:relative;width:50px;height:50px;flex:none;display:grid;place-items:center}#view-practice.focus #focus-combo-ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#c3ed97 var(--combo-angle,0deg),#2c3a31 0);mask:radial-gradient(transparent 57%,black 60%)}
+#view-practice.focus #game-combo{font-size:.95rem}#view-practice.focus #focus-cue{height:66px;flex:none;position:relative;display:flex;align-items:center;padding:0 24px 0 23%;overflow:hidden}
+#view-practice.focus #game-feedback{position:static;display:block;text-align:left;font-size:1rem;min-width:0;line-height:1.25;max-width:100%;transition:opacity .2s}
+#view-practice.focus #game-feedback small{font-size:.75rem;display:block;max-width:none;line-height:1.3}#view-practice.focus #game-feedback.prep,#view-practice.focus #game-feedback.count{display:flex;align-items:center;gap:18px;font-size:2rem;white-space:nowrap}
+#view-practice.focus #game-feedback.prep small,#view-practice.focus #game-feedback.count small{font-weight:400;color:#e4eedf;white-space:normal;font-size:.8rem;max-width:580px}
+#view-practice.focus #game-feedback.prep,#view-practice.focus #game-feedback.count{flex-direction:row;min-height:0;margin:0;padding:0}
+#view-practice.focus #game-feedback.focus-faded{opacity:0}
+#view-practice.focus #focus-footer{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:8px 20px 12px}
+#view-practice.focus #section-progress{display:flex;gap:5px;margin:0;position:relative;min-width:0}#view-practice.focus #section-progress>.section-chip{min-width:0;flex:1 1 0;padding:5px 8px;gap:2px;border-radius:10px;overflow:hidden;white-space:nowrap;min-height:74px}
+#view-practice.focus #section-progress>.section-chip::before{display:none}#view-practice.focus .section-chip strong{font-size:.73rem}#view-practice.focus .section-chip small{font-size:.65rem;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#view-practice.focus .section-mini{display:block;width:100%;height:23px;order:-1}#view-practice.focus #section-playhead{position:absolute;top:-4px;bottom:-4px;width:2px;background:#edf2ea;box-shadow:0 0 6px #fff8;pointer-events:none}
+#view-practice.focus #finger-legend{display:flex;margin:0;padding:0;border:0;gap:5px;font-size:.65rem}#view-practice.focus #finger-legend>span{font-size:0}#view-practice.focus #finger-legend>span::first-letter{font-size:.8rem}#view-practice.focus #finger-legend>strong{font-size:.7rem}
+#view-practice.focus #finger-legend>span:not(.finger){display:none}
+#view-practice.focus #finger-legend>.finger{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;color:#14201a;font-weight:700}
+#view-practice.focus #finger-legend>.finger-0{background:#c1c8cc}
+#view-practice.focus #finger-legend>.finger-1{background:#77dbb3}
+#view-practice.focus #finger-legend>.finger-2{background:#f6ce74}
+#view-practice.focus #finger-legend>.finger-3{background:#9abcf5}
+#view-practice.focus #finger-legend>.finger-4{background:#ee91cf}
+@media(max-width:700px){#view-practice.focus #focus-hud{gap:7px;padding:8px}#view-practice.focus #focus-part,#view-practice.focus #practice-mode-label,#view-practice.focus #focus-legend-slot{display:none}#view-practice.focus #focus-title{font-size:.8rem}#view-practice.focus #focus-footer{grid-template-columns:auto minmax(0,1fr);padding:7px}#view-practice.focus .focus-speed-readout{min-width:54px}#view-practice.focus #focus-fullscreen{display:none}#view-practice.focus .focus-transport button{padding:7px;font-size:.7rem}#view-practice.focus #focus-toggle{width:32px}#view-practice.focus .focus-score{min-width:30px}}
+@media(max-height:520px){#view-practice.focus #focus-hud{gap:10px;padding:5px 12px}#view-practice.focus #focus-part,#view-practice.focus #practice-mode-label,#view-practice.focus .focus-score small,#view-practice.focus #focus-legend-slot{display:none}#view-practice.focus #focus-footer{grid-template-columns:auto minmax(0,1fr);padding:4px 12px 7px;gap:8px}#view-practice.focus #section-progress>.section-chip{min-height:34px;padding:4px 8px;gap:0}#view-practice.focus .section-mini{display:none}#view-practice.focus .section-chip small{font-size:.6rem}#view-practice.focus #focus-cue{height:42px}#view-practice.focus #game-feedback.prep,#view-practice.focus #game-feedback.count{font-size:1.6rem}#view-practice.focus .focus-combo{width:40px;height:40px}#view-practice.focus .game-bottom{min-height:20px;font-size:.65rem}#view-practice.focus .focus-transport button{min-height:36px}#view-practice.focus #focus-title{font-size:.9rem}}
+@media(prefers-reduced-motion:reduce){#view-practice.focus #game-feedback{transition:none}}
+@media(max-width:450px){#view-practice.focus #focus-hud{gap:5px}#view-practice.focus .focus-title-block{display:none}#view-practice.focus .focus-speed .focus-round{width:28px}#view-practice.focus .focus-combo{width:38px;height:38px}#view-practice.focus #play-button,#view-practice.focus #pause-button{font-size:0;width:36px;padding:0}#view-practice.focus #play-button::before{content:'▶';font-size:1rem}#view-practice.focus #pause-button::before{content:'Ⅱ';font-size:1rem}}
