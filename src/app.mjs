@@ -693,7 +693,8 @@ function drawTab() {
     const resultColor=note.result==='miss'?'#f19e92':note.result==='early'||note.result==='late'?'#efcb83':note.result==='assisted'?'#9abcf5':'#c3ed97';
     if(note.result){ctx.strokeStyle=resultColor;ctx.lineWidth=2.5;ctx.setLineDash(note.result==='miss'?[4,3]:[]);ctx.stroke();ctx.setLineDash([]);}
     ctx.fillStyle='#14211c';ctx.font=`700 ${Math.min(18,size*.48)}px Segoe UI`;ctx.textAlign='center';ctx.fillText(String(note.fret),x,y+size*.17);
-    if(appearance.finger){ctx.fillStyle=appearance.color;ctx.font='600 10px Segoe UI';ctx.fillText(`D${appearance.finger}`,x,y-size/2-6);}
+    // Short tracks leave no room above the head; the label then sits on a plate to its left.
+    if(appearance.finger){ctx.font='600 10px Segoe UI';if(gap>=size/2+18){ctx.fillStyle=appearance.color;ctx.fillText(`D${appearance.finger}`,x,y-size/2-6);}else{const lx=x-size/2-3;ctx.fillStyle='#0c1510';ctx.beginPath();ctx.roundRect(lx-17,y-7,17,14,3);ctx.fill();ctx.fillStyle=appearance.color;ctx.textAlign='right';ctx.fillText(`D${appearance.finger}`,lx-2,y+4);ctx.textAlign='center';}}
     if(settings.notation!=='fret'){ctx.fillStyle='#edf2ea';ctx.font='600 11px Segoe UI';ctx.textAlign='left';ctx.fillText(appearance.label.split(' · ')[1]||'',x+size/2+4,y-10);}
     if(note.result){ctx.globalAlpha=1;ctx.fillStyle=resultColor;ctx.font='bold 12px Segoe UI';ctx.textAlign='center';ctx.fillText(note.result==='miss'?'×':note.result==='early'||note.result==='late'?'~':'✓',x+size/2+8,y+size/2);}
     ctx.globalAlpha=1;
@@ -1087,6 +1088,8 @@ function setPracticeFocus(active){
     for(const {node,was,hidden}of focusInert){node.inert=was;node.hidden=hidden;}focusInert=[];
     $('play-button').hidden=false;
     $('play-button').removeAttribute('aria-label');$('pause-button').removeAttribute('aria-label');
+    // The HUD rewrote the shared mode label; give it back its normal wording.
+    $('practice-mode-label').textContent=previewing?'Prévia sonora · sem XP':exploring?'Exploração · sem XP':practiceWait?'Esperar pela nota · resultados guiados':'Prática com microfone';
     if(document.fullscreenElement===target)document.exitFullscreen?.().catch(()=>{});
   }
   for(const id of ['focus-hud','focus-footer','focus-cue'])$(id).hidden=!active;
