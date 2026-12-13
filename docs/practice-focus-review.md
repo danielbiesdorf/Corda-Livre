@@ -7,7 +7,7 @@ Branch `claude/focus-review`, criada de `463010b`. Diff revisado: `91e2137..4630
 | Commit | Conteúdo |
 | --- | --- |
 | `fc89ea0` | Migração: `#practice-focus-styles` sai de `installPracticeFocus()` e vira a seção "Modo foco" no fim de `src/style.css`, mesmos seletores sob `#view-practice.focus`. Legenda usa `--finger-0..4` (valores iguais a FINGER_STYLES, conferidos no navegador). `docs/proposals/practice-focus.css` removido; contrato, handoff e integration-contract apontam para style.css. Em app.mjs, só a remoção do bloco e do comentário. |
-| (commit 2) | Correções visuais: rótulos D1–D4 em pista baixa, rótulo de modo restaurado ao sair do foco, fundo da legenda no foco, capturas atualizadas e este relatório. |
+| `a8f42af` | Correções visuais: rótulos D1–D4 em pista baixa, rótulo de modo restaurado ao sair do foco, fundo da legenda no foco, capturas atualizadas e este relatório. |
 
 Exceção usada em `src/app.mjs`: extração dos estilos (commit 1) e dois ajustes de apresentação (R-03, R-04). Julgamento, pontuação, progress.v1, áudio e captura não foram tocados.
 
