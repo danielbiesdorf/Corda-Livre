@@ -16,7 +16,7 @@ Não foram alterados áudio, julgamento, bônus, importação, licença, campos 
 
 ## Desvios e proposta para o Claude
 
-1. **Estilos no controlador, temporariamente.** O commit de design entrega um protótipo isolado. Para tornar o foco funcional sem editar os arquivos atribuídos ao Claude, `installPracticeFocus` instala `#practice-focus-styles`, limitado aos novos controles e ao estado `.focus`. A cópia concreta proposta para style.css está em [proposals/practice-focus.css](proposals/practice-focus.css). Coordenar a extração e remoção desse bloco; não carregar duas versões nem duplicar o HUD no HTML. Contrato de IDs/classes: [practice-focus-contract.md](practice-focus-contract.md).
+1. **Estilos no controlador, temporariamente (resolvido).** A ponte `#practice-focus-styles` foi extraída para `src/style.css` (seção "Modo foco") na revisão do Claude; a cópia em docs/proposals foi removida. Ver [practice-focus-review.md](practice-focus-review.md). Não carregar duas versões nem duplicar o HUD no HTML. Contrato de IDs/classes: [practice-focus-contract.md](practice-focus-contract.md).
 2. **Velocidade muda após pausar.** Os botões ±5 ficam desabilitados durante a execução/solicitação de áudio. Alterar pausado reinicia o trecho, como o controle existente; tooltip e nome do grupo explicam isso. Mudança contínua do andamento exigiria remapear relógio, notas já julgadas e sons agendados.
 3. **Faixa de feedback reservada.** Após a contagem, a mesma faixa abriga feedback à direita da linha de toque. Preserva espaço e impede que contagem/resultado cubram as notas; não reproduz literalmente o painel flutuante do protótipo.
 4. **Leitura opcional fora do quadrado.** Casa permanece dentro da cabeça; letra/nome aparece ao lado da sua parte superior. Assim as três preferências anteriores continuam disponíveis sem alongar a cabeça.
@@ -43,6 +43,6 @@ Capturas do aplicativo real em prévia pausada, sem microfone e sem resultados f
 
 ## Pedido de revisão
 
-Revisar `git diff 91e2137..codex/practice-visuals -- src/app.mjs src/music.mjs tests README.md docs/integration-contract.md docs/practice-focus-contract.md docs/proposals/practice-focus.css`. O arquivo de design/protótipo do Claude é referência, não implementação do app.
+Revisar `git diff 91e2137..codex/practice-visuals -- src/app.mjs src/music.mjs tests README.md docs/integration-contract.md docs/practice-focus-contract.md`. O arquivo de design/protótipo do Claude é referência, não implementação do app.
 
 Priorizar: restauração dos controles ao sair; preparação/contagem e anacruse; pontos/fator/anel coerentes; partes sem resultado e modo guiado; permissão de áudio pendente ao navegar; leitura por teclado; CSS herdado em pista baixa. Testar tela cheia nativa manualmente. Registrar arquivo/localização, impacto e reprodução; corrigir antes de integrar. A revisão independente do diff do Codex está **pendente**. Não fazer merge em main nem push nesta rodada.

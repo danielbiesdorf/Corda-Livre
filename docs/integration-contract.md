@@ -6,7 +6,7 @@ Contrato: [personal-import-contract.md](personal-import-contract.md). Área inst
 
 ## Rodada: modo foco
 
-Contrato proposto e implementado para revisão: [practice-focus-contract.md](practice-focus-contract.md). HUD temporário instalado pelo controlador, sem editar index.html/style.css do Claude. Preservar identidade dos controles ao mover/restaurar; Claude deve coordenar a extração dos estilos para evitar instaladores duplicados. tabLayout continua dono da geometria, com strike=max(80,w×0,18), cabeça quadrada e cores FINGER_STYLES. Julgamento, áudio e progress.v1 permanecem compatíveis. Não integrar em main nesta rodada.
+Contrato proposto e implementado para revisão: [practice-focus-contract.md](practice-focus-contract.md). HUD funcional instalado pelo controlador; apresentação em src/style.css (seção "Modo foco"), sem bloco de estilo no controlador. Preservar identidade dos controles ao mover/restaurar. tabLayout continua dono da geometria, com strike=max(80,w×0,18), cabeça quadrada e cores FINGER_STYLES. Julgamento, áudio e progress.v1 permanecem compatíveis. Não integrar em main nesta rodada.
 
 Comunique mudanças de IDs, dados ou comportamento antes de integrar alterações dependentes nas duas branches. A migração preserva o formato de progresso v1.
 
