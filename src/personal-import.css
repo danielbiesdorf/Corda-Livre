@@ -18,3 +18,16 @@
 #view-songs .personal-report{font-size:.73rem;margin-top:12px;line-height:1.6;color:var(--muted)}
 @media(max-width:650px){#personal-import{padding:15px}#personal-import #music-import-form{grid-template-columns:1fr 1fr}#personal-import .music-dropzone{padding:15px;min-height:135px}}
 @media(max-width:400px){#personal-import #music-import-form{grid-template-columns:1fr}}
+
+/* Claude import-review: presentation only, scoped to the import area. */
+/* repertoire.css resets the select background shorthand; give the import selects their chevron back. */
+#personal-import #music-import-form select{background:#121d17 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23c3ed97' stroke-width='1.5'/%3E%3C/svg%3E") right 12px center/12px no-repeat;padding-right:34px}
+/* While a file or backup is under review, the drop area shrinks so the form and the save button stay near. */
+#personal-import:has(#music-import-form:not([hidden])) .music-dropzone,#personal-import:has(#music-import-summary:not([hidden])) .music-dropzone{min-height:0;padding:10px 14px;flex-direction:row;flex-wrap:wrap;gap:4px 12px}
+#personal-import:has(#music-import-form:not([hidden])) .music-dropzone strong,#personal-import:has(#music-import-summary:not([hidden])) .music-dropzone strong{font-size:.88rem}
+#personal-import[aria-busy=true] .music-dropzone{opacity:.65;cursor:progress}
+/* Result is not color only: a symbol precedes error and success messages. */
+#personal-import #music-import-status[data-state=error]{color:var(--error)}
+#personal-import #music-import-status[data-state=error]::before{content:"⚠ ";content:"⚠ " / ""}
+#personal-import #music-import-status[data-state=success]::before{content:"✓ ";content:"✓ " / ""}
+@media(max-height:520px){#personal-import{padding:14px;margin:16px 0}#personal-import .personal-import-heading{margin-bottom:8px}#personal-import #music-import-form{gap:8px;padding:10px 0;margin:10px 0}}
